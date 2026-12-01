@@ -5,8 +5,8 @@
 
     This project enables seamless switching between **Wireless Android Auto** and an **external HDMI video source** on the factory infotainment display of an **Audi A1 (MIB3)**.
 
-    Using a USB 3.0 HDMI capture device and real-time H.264 video stream injection, the system allows you to display an external HDMI source (such as an N100 mini PC, dashcam, or media player) directly on the original Audi infotainment screen without disconnecting the Android Auto session.
-![Scematic](images/527859252_1796119315596571.jpg)
+    Using a USB 3.0 HDMI capture device and real-time H.264 video stream injection, the system allows you to display an external HDMI source (such as an N100 mini PC, dashcam, or media player) directly on the original Audi infotainment screen without disconnecting the Android Auto session. ![Scematic](images/527859252_1796119315596571.jpg)
+
 
     * * * * *
 
