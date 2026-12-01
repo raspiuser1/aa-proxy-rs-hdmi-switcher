@@ -6,6 +6,7 @@
     This project enables seamless switching between **Wireless Android Auto** and an **external HDMI video source** on the factory infotainment display of an **Audi A1 (MIB3)**.
 
     Using a USB 3.0 HDMI capture device and real-time H.264 video stream injection, the system allows you to display an external HDMI source (such as an N100 mini PC, dashcam, or media player) directly on the original Audi infotainment screen without disconnecting the Android Auto session.
+![Scematic](images/527859252_1796119315596571.jpg)
 
     * * * * *
 
@@ -601,7 +602,3 @@
     This project is an independent, community-developed modification and is not affiliated with, endorsed by, or supported by Audi, Google, or the original aa-proxy-rs developers.
 
     Use this software at your own risk. Always test the setup safely before using it in a vehicle. Do not operate external video sources while driving if doing so could distract the driver or violate local regulations.
-
-    **Tip voor GitHub:** voeg eventueel nog een foto of korte video van het werkende systeem toe bovenaan de README. Een foto van de Raspberry Pi, HDMI grabber en het Audi MMI-scherm maakt het project meteen een stuk aantrekkelijker en begrijpelijker voor andere ontwikkelaars.
-
-ChatGPT is AI en kan fouten maken.
