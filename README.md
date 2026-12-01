@@ -1,574 +1,607 @@
-# 🛸 aa-proxy-rs
-
-[![Discord](https://img.shields.io/discord/1358047273434615968?style=for-the-badge&logo=discord&logoColor=white&label=Discord&labelColor=%235865F2&color=%231825A2)](https://discord.gg/c7JKdwHyZu)
-
-## About
-This project is a DIY proxy tool that bridges a wireless Android phone with a USB-connected car head unit to enable the use of Android Auto.
-Originally derived from the [WirelessAndroidAutoDongle](https://github.com/nisargjhaveri/WirelessAndroidAutoDongle) project (specifically as
-a replacement for its `aawgd` component), it has since evolved into an independent and self-contained solution with its own development direction.
-
-The project initially focused on supporting the Raspberry Pi, but has since grown to include other platforms as well.
-
-![Hardware overview](images/aa-proxy-rs.webp)
-*Sample Connection Diagram – Raspberry Pi Zero 2 W*
-
-## Features
-- **Reliable and safe** – written in [Rust](https://www.rust-lang.org/), minimizing memory-related bugs and crashes
-- **High performance** – uses modern [io_uring](https://kernel.dk/io_uring.pdf) kernel API for efficient I/O handling
-- [Companion app](https://aa-proxy.github.io/docs/companion-app)
-- **Dual I/O backend** – modern `tokio` backend alongside optional `io_uring` support for compatibility with older Linux kernels
-- **Automatic reconnection** – attempts to recover Android Auto connection in all failure scenarios
-- **Transfer monitoring** – displays bandwidth usage and real-time transfer statistics
-- **[Embedded web interface](#embedded-web-interface)** – lightweight UI for status and control
-- **Stall detection** – detects and handles stalled data transfers
-- **[MITM (Man-in-the-Middle) mode](#mitm-mode)** – supports advanced tweaks and modifications:
-  - DPI change
-  - **[Google Maps EV Routing](#google-maps-ev-routing)** – allows EV-specific navigation features
-  - Remove tap restriction
-  - Disable media sink
-  - Disable TTS sink
-  - Video in motion
-  - Enable developer mode
-  - Detects user-initiated `Disconnect` on phone and prevents auto-reconnect
-  - `Waze` workaround for LHT (Left-Hand Traffic) countries
-  - **Per-vehicle SDR UI override profiles** – patch AA UI margins and content insets for specific head units and phone combinations
-  - **Media stream inspection** – tap decrypted AA video/audio stream via TCP (`media_dump_base_port`) for use in VLC, mpv, etc.
-  - **Injected display support** – define auxiliary/cluster displays with custom FPS, DPI, touchscreen support, and startup actions
-  - **Media tap registry & reverse bridge** – dynamically expose media streams to [companion app](https://aa-proxy.github.io/docs/companion-app) via reverse TCP bridge
-  - **Album art injection** – override album artwork from static images, uploads, or live injected display frames
-  - **[Video overlay](#video-overlay)** – draw any live text (e.g. OBD values, board temperature, alerts) on top of the Android Auto video; opt-in via `overlay_enabled`
-  - **Event injection** – key event injection via `/inject_event` and rotary controller support via `/inject_rotary`
-  - **WASM scripting** – write hooks that modify AA packets on the fly via `wasmtime`
-    - Persistent script state and lifecycle hooks
-    - Configurable resource limits and hooks directory
-    - Web UI integration for per-script configuration
-    - Scripts can call the local REST API and push events over WebSocket
-    - Disabled on ARMv6 / RPi Zero W
-  - **BT SCO/eSCO call audio bridge** – routes phone call audio through Android Auto media/microphone channels with echo control and resampling
-  - **Vendor Extension Channel (VEC)** – packet-level extension channel integrated with REST, WebSocket, and WASM hooks
-  - **Speed & odometry** – speed data collection (`/speed` endpoint), odometer injection (`/odometer`), and tire pressure injection (`/tire-pressure`) via REST API
-  - **Live GPS location** – head unit GPS position streamed over WebSocket (`/ws/location`, config option `collect_location`)
-  - **Media button interception** – short press re-injects a clean click; long press triggers a configurable script (`hu_button_handler`)
-  - **Packet debug mode** – fine-grained packet inspection with protobuf decoding, filtering, and payload truncation
-- **Wired USB phone mode** – works without the Bluetooth handshake or Wi-Fi pairing
-- **[Support for Google's Desktop Head Unit (DHU)](#connecting-to-desktop-head-unit-dhu)** – ideal for debugging and development
-- **OTA updates** – SWUpdate over-the-air update support for all Raspberry Pi and AAWireless boards, including TCP reverse bridge for companion app updates
-
-## Current project status
-After extensive stress testing and continuous development, the project has reached a level of stability that meets its original goals.
-I now use it almost daily in my own car and continue to fix any issues that come up to ensure a smooth and reliable experience.<br>
-There's also a great and supportive community on Discord built around this project. If you'd like to join, ask questions, or get help,
-feel free to connect with us on the [aa-proxy Discord](https://discord.gg/c7JKdwHyZu) server.
-
-## Supported Hardware
-This project is currently tested and built for the following boards that support USB OTG:
-- Raspberry Pi Zero W
-- Raspberry Pi Zero 2 W
-- Raspberry Pi 3 A+
-- Raspberry Pi 4
-- Raspberry Pi 5
-- AAWireless 1
-- [AAWireless TWO](https://www.aawireless.io/en/products/aawireless-two)
-- AAWireless 3
-- [Radxa Zero 3W](https://radxa.com/products/zeros/zero3w/)
-- [MilkV DuoS](https://milkv.io/duo-s)
-- Orange Pi Zero 2W
-
-More details: https://aa-proxy.github.io/docs/supported-hardware
-
-> [!NOTE]
-> **Raspberry Pi 3 B+ is _not_ supported** due to the lack of USB OTG support.
-
-> [!WARNING]
-> - **2.4GHz Wi-Fi is being deprecated by Google** and is no longer a reliable long-term solution.  
->   Newer head units with higher resolutions (e.g. Full HD displays in some Kia/Hyundai models) require **5GHz Wi-Fi**
->   to function **with full resolution support**.  
->   Only boards with 5GHz-capable Wi-Fi chips will be able to utilize the full display resolution.  
->   Simply changing the DPI will not solve this limitation.
->
-> - Additionally, **2.4GHz Wi-Fi can interfere with Bluetooth**, since both operate on the same frequency band.  
->   This can occasionally cause connection issues — especially during the initial pairing phase when both Wi-Fi and Bluetooth are active.
->   The problem is particularly noticeable on devices like the **Raspberry Pi Zero 2 W**.
-
-In theory, support can be extended to other hardware platforms in the future, as long as the following basic requirements are met:
-- USB OTG or USB Gadget mode support
-- Wi-Fi and Bluetooth (either built-in or via external adapters)
-
-Some work is already underway to bring support to more hardware platforms. For the latest updates or specific questions, feel free to ask on Discord.
-
-The latest stable SD card images are available on the [Releases page](https://github.com/manio/aa-proxy-rs/releases).
-
-## First-time Connection
-1. Connect your phone to the car head unit using a USB cable and verify that Android Auto starts successfully. Then disconnect the phone.
-2. Connect the board to the car using a data-capable USB cable and ensure you use the USB OTG-enabled port on the board:
-   - **Raspberry Pi Zero W** and **Raspberry Pi Zero 2 W**: Use the second micro-USB port labeled "USB" (not the one labeled "PWR").
-   - **Raspberry Pi 3 A+**: Use the only USB-A port with a USB-A to USB-A cable.
-   - **Raspberry Pi 4**: Use the USB-C port normally used to power the board.
-3. Open Bluetooth settings on your phone and pair with the new device named `aa-proxy-*`.
-4. After pairing, your phone should automatically connect via Wi-Fi, and the dongle will connect to the head unit via USB, starting Android Auto on the car screen.
-
-From the next time onward, the system should automatically connect to your phone and start Android Auto without additional steps.
-
-> [!WARNING]
-> For convenience during the initial setup, SSH access is enabled by default and the device uses a predefined Wi-Fi password.
-> **It is strongly recommended to change these defaults and/or disable SSH access for security reasons.**
-
-> [!NOTE]
-> 📶 **Default Wi-Fi credentials:**  
-> SSID: `aa-proxy`  
-> WPA password: `aa-proxy`  
->
-> 🔐 **Default SSH credentials:**  
-> User: `root`  
-> Password: `password`  
->
-> See below for instructions on how to connect to the device's Wi-Fi network.
-
-## Status LED
-If the board has a status LED, aa-proxy-rs uses it to show the connection status.
-At startup it looks for `/sys/class/leds/aa-proxy`: when it exists the LED is driven,
-otherwise nothing happens, so boards without a LED work as usual.
-
-| Status | LED | When |
-|---|---|---|
-| Waiting | heartbeat (double pulse) | Bluetooth/Wi-Fi handshake in progress |
-| Connecting | slow blink (500/500 ms) | handshake done, USB being set up |
-| Connected | steady on | session running |
-| Error | fast blink (100/100 ms) | last attempt failed, until the next connection |
-
-AAWireless boards (RGB LEDs) keep their own behavior: green heartbeat while waiting, steady blue when connected.
-
-To enable it on another board, give the LED the label `aa-proxy` in the device tree
-(the kernel needs `CONFIG_LEDS_GPIO` and the `heartbeat`, `timer` and `default-on` triggers):
-
-```dts
-leds {
-	compatible = "gpio-leds";
-
-	led-0 {
-		label = "aa-proxy";
-		gpios = <&pio 2 13 GPIO_ACTIVE_HIGH>; /* PC13 */
-	};
-};
-```
-
-On boot the log tells whether the LED was found (`single LED detected` or
-`no /sys/class/leds/aa-proxy LED found`).
-
-## Embedded Web Interface
-When you connect to the device's WiFi network, you can access the web interface, which is available by default at: [http://10.0.0.1](http://10.0.0.1).
-
-> [!WARNING]
-> If you want to connect to the device (e.g. via the web interface or SSH) **while Android Auto is running**, it won't be accessible from your phone. In that case, you have two options:
-> - Use a different device, such as a laptop or another phone, to connect to the device’s Wi-Fi network.
-> - Or stop Android Auto temporarily, for example by:
->   - Enabling airplane mode, then enabling Wi-Fi only and connecting manually, **or**
->   - Disabling both Wi-Fi and Bluetooth, waiting a moment, then re-enabling Wi-Fi and connecting manually.
->
-> If you're still having trouble connecting, try disabling MAC address randomization.
-> [This guide](https://help.kings.edu/hc/en-us/articles/4406119218455-How-to-Disable-Randomized-MAC-Addresses-on-Android) provides clear instructions on how to do it on Android.
-
-Using the web interface, you can configure all settings that are also available in `/etc/aa-proxy-rs/config.toml`:
-
-![Webserver preview](images/webserver.png)
-
-You can also download logs with a single click.
-
-## MITM mode
-Man-in-the-middle mode support has been added recently. This is the mode which allows to change the data passed between the HU and the phone.
-Separate encrypted connections are made to each device to be able to see or modify the data passed between HU and MD.<br>
-This is opening new possibilities like, e.g., forcing HU to specific DPI, adding EV capabilities to HU/cars which doesn't support this Google Maps feature.<br>
-All the above is not currently supported but should be possible and easier with this mode now implemented.<br>
-To have this mode working you need enable `mitm` option in configuration and provide certificate and private key for communication for both ends/devices.
-Default directory where the keys are search for is: `/etc/aa-proxy-rs/`, and the following file set needs to be there:<br>
-- hu_key.pem
-- hu_cert.pem
-- md_key.pem
-- md_cert.pem
-- galroot_cert.pem
-
-I will not add these files into this repository to avoid potential problems. You can find it in other places, or even other git repos, like:<br>
-- https://github.com/tomasz-grobelny/AACS/tree/master/AAServer/ssl
-- https://github.com/tomasz-grobelny/AACS/tree/master/AAClient/ssl
-- https://github.com/lucalewin/vehiculum/tree/main/src/server/cert
-- https://github.com/lucalewin/vehiculum/tree/main/src/client/cert
-- https://github.com/borconi/headunit/blob/master/jni/hu_ssl.h#L29
-
-Special thanks to [@gamelaster](https://github.com/gamelaster/) for the help, support and his [OpenGAL Proxy](https://github.com/gamelaster/opengal_proxy) project.
-
-### DPI settings
-Thanks to above MITM mode a DPI setting of the car HU can be forced/replaced. This way we can change the hardcoded value to our own. This is allowing to view more data (at cost of readability/font size).<br>
-Example with Google Maps, where a `Report` button is available after changing this value:
-
-|160 DPI (default)|130 DPI|
-|---|---|
-|![](images/160dpi.png)|![](images/130dpi.png)
-
-### Video overlay
-aa-proxy-rs can draw a small text box with any text you provide directly on the main Android Auto video. The data source is up to you: OBD values from a dongle are one example, others are board temperature and load, sensor readings or alerts.
-The phone video is decoded, the text is rendered and the stream is re-encoded to H.264 Constrained Baseline, using either a pure-Rust software codec
-(no external programs, system libraries or kernel configuration needed) or hardware acceleration via Linux V4L2 M2M on supported boards (e.g. Raspberry Pi 3/4/Zero 2 W with `bcm2835-codec`; the Raspberry Pi 5 is **not** supported, it has no hardware H.264 encoder).
-
-<img src="images/overlay1.png" width="33%"> <img src="images/overlay2.png" width="33%"> <img src="images/overlay3.png" width="33%">
-
-**It is disabled by default** and does not touch the video path unless you enable it in `config.toml` (it requires `mitm = true`):
-```toml
-overlay_enabled = true
-# optional, these are the defaults:
-overlay_text_path = "/dev/shm/overlay.json"
-overlay_font_path = ""   # path to a .ttf font, empty = built-in bitmap font (see below)
-overlay_hw_accel = "none" # "none" (default pure-Rust software), "auto" (detect V4L2 M2M codecs, then Sophgo CVI), "v4l2", or "cvi"
-overlay_v4l2_decoder = "" # optional explicit V4L2 decoder device (e.g. "/dev/video10" on Raspberry Pi)
-overlay_v4l2_encoder = "" # optional explicit V4L2 encoder device (e.g. "/dev/video11" on Raspberry Pi)
-```
-The option is evaluated when an Android Auto session starts, so a change applies on the next connection. While enabled, every frame of the main display
-goes through the decode/render/encode pipeline (even with empty text), and `VIDEO_FPS_60` is capped to 30 (see `cap_video_fps_to_30`).
-
-On supported boards like **Raspberry Pi 3/4/Zero 2 W** (excluding Raspberry Pi 5) with h264 hw acceleration, setting `overlay_hw_accel = "auto"` offloads H.264 decoding and encoding to the hardware VideoCore VPU (`/dev/video10` and `/dev/video11`), dropping CPU usage by ~85%, significantly lowering latency and keeping temperatures 15-25°C cooler inside enclosed vehicle cabins. If hardware devices are unavailable or fail to open, it automatically falls back to software.
-
-On the **Milk-V Duo S** (Sophgo SG2000/SG2002) the hardware H.264 codec is not a V4L2 device: it is reached through the vendor `cvi_mpi` libraries (`libsys`, `libvenc`, `libvdec`). Use `overlay_hw_accel = "cvi"` (or `"auto"`, which tries V4L2 first and then CVI) with a binary built with the `cvi` cargo feature: `CVI_MPI_INC=<cvi_mpi headers> CVI_MPI_LIB=<target libs> cargo build --release --features cvi` (for musl targets also `RUSTFLAGS="-C target-feature=-crt-static"`, the libraries are shared). The target needs the `cvi_vc_driver` kernel modules (`/dev/cvi_vc_enc0`, `/dev/cvi_vc_dec0`), the VPU firmware in `/usr/share/fw_vcodec` and `libatomic`; the Buildroot image for `milkv-duos` provides all of it. Without the feature, or if the devices are missing, aa-proxy-rs falls back to software. Optional tuning through environment variables: `AA_PROXY_CVI_MAX_W`/`AA_PROXY_CVI_MAX_H` (largest video, default 1920x1088), `AA_PROXY_CVI_VB_BLOCKS` (default 12), `AA_PROXY_CVI_BITRATE_KBPS` (CBR mode only, default 4000), `AA_PROXY_CVI_DISPLAY_FRAMES` (decoder display queue, default 0 = no hold-back; every held frame is an access unit the car never ACKs), `AA_PROXY_CVI_PROFILE` (0 baseline, default), `AA_PROXY_CVI_RC` (`cbr` = constant bitrate; default is fixed QP, which keeps static UI sharp), `AA_PROXY_CVI_QP` (fixed QP, default from `h264_encoder_qp`). The encoder SPS/PPS are adapted for strict car head units (CAVLC, Constrained Baseline, zero-latency VUI).
-
-**Raspberry Pi: enabling hardware acceleration.** The official images for the Raspberry Pi 3, 4 and Zero 2 W already contain the `bcm2835-codec` driver (a kernel module, loaded automatically at boot), so there is nothing to build or install. The only thing you have to change yourself is the amount of memory reserved for the GPU/VPU. It is **not** raised in the images by default, because this memory is taken away from Linux (the Zero 2 W has only 512 MB of RAM in total), so do it consciously and only if you want to use the hardware codec:
-
-1. Edit `/uboot/config.txt` (the boot partition is mounted read-write there; you can also edit `config.txt` on the first, FAT partition of the SD card on a PC) and add the following lines at the **very end** of the file:
-   ```
-   [all]
-   gpu_mem=128
-   gpu_mem_512=128
-   gpu_mem_1024=128
-   ```
-   The `[all]` line is needed because the file ends with a model-specific section. `gpu_mem_512` / `gpu_mem_1024` are set explicitly, because the images already define them and they take precedence over a plain `gpu_mem` on boards with 512 MB / 1 GB of RAM.
-2. Reboot and check that the codec devices exist (usually `/dev/video10` is the decoder and `/dev/video11` the encoder): `ls -l /dev/video10 /dev/video11`
-3. Set `overlay_hw_accel = "auto"` in `config.toml`. The log line `V4L2 M2M hardware acceleration enabled` confirms that the hardware codecs are used; otherwise the software pipeline is.
-
-The Raspberry Pi Zero W and Raspberry Pi 5 images do not include the codec driver.
-
-The V4L2 hardware encoder uses a fixed bitrate (4 Mbps) and does not use `h264_encoder_qp` (the CVI encoder uses a fixed QP taken from `h264_encoder_qp`, see above); a single slow hardware frame is dropped, and the software codec takes over only after repeated or fatal hardware errors.
-
-The content and look are controlled live by a JSON file (an [example with all keys and defaults](examples/overlay.json)).
-It is re-read at most every `poll_interval_ms`, so any change, including setting `"text"` to `""`, is applied on the next video frame without reconnecting.
-All keys are optional; a missing file or key falls back to the defaults. A file that does not start with `{` is treated as plain text to display.
-Feed it from any script or program, for example:
-```sh
-# write to a temporary file and rename it, so the overlay never reads a half-written file
-printf '{"text": "TEMP: %s C\\r\\nLOAD: %s"}' "$(( $(cat /sys/class/thermal/thermal_zone0/temp) / 1000 ))" "$(cut -d' ' -f1 /proc/loadavg)" \
-  > /dev/shm/overlay.json.tmp && mv /dev/shm/overlay.json.tmp /dev/shm/overlay.json
-```
-Note: an incomplete or invalid JSON is not an error, but the overlay then falls back to the defaults with no text until the next valid read, hence the atomic write above.
-
-| Key | Default | Description |
-|---|---|---|
-| `text` | `""` | Text to show; `\r\n`, `\n` and `\r` start a new line. Empty/`null`/missing shows nothing. May contain [HTML styling](#ttf-fonts-and-html-styling). With the built-in font, characters outside ASCII are shown as `?` (except `°`, `ñ` and basic Latin accents) |
-| `font_path` | `""` | Path to a `.ttf` font; when set it takes precedence over `overlay_font_path` from `config.toml` |
-| `poll_interval_ms` | `250` | Minimum interval between reads of the file (min. 20) |
-| `anchor_horizontal` | `"right"` | Horizontal position of the box: `"left"`, `"center"` or `"right"` |
-| `anchor_vertical` | `"bottom"` | Vertical position of the box: `"top"`, `"center"` or `"bottom"` |
-| `offset_x_px`, `offset_y_px` | `100`, `9` | Distance of the box from the anchored edge (left/right and top/bottom respectively); ignored on an axis anchored to `"center"`. The box is always kept inside the video |
-| `box_margin_right_px`, `box_margin_bottom_px` | `100`, `9` | Legacy names of `offset_x_px`/`offset_y_px`, still honored when the new keys are absent (with the default bottom-right anchor this keeps existing configs unchanged) |
-| `box_padding_x_px`, `box_padding_y_px` | `12`, `9` | Padding between box border and text |
-| `box_border_px` | `0` | Border thickness (`0` = none) |
-| `box_opacity_percent` | `0` | Box background opacity (`0` = floating text with shadow only, `100` = solid) |
-| `box_bg_rgb`, `box_border_rgb` | `[16,22,32]`, `[0,200,255]` | Box background and border color |
-| `text_rgb`, `text_shadow_rgb` | `[245,250,255]`, `[0,0,0]` | Text and drop-shadow color |
-| `text_scale` | `2` | Built-in font: integer scale of the 8x8 glyphs (`2` = 16x16 px, max. 32). TTF font: font size, where `1`-`4` are presets for 12/24/36/48 px (default `2` = 24 px) and larger values are the size in pixels (max. 200) |
-| `line_spacing_px`, `char_spacing_px` | `6`, `1` | Extra spacing between lines/characters |
-| `max_display_lines`, `max_line_chars` | `14`, `42` | Truncation limits |
-| `h264_encoder_qp` | `26` | Fixed quantizer (0-51); lower = better quality and higher bitrate |
-| `h264_encoder_gop` | `600` | Keyframe interval in frames (extra IDRs are still produced on demand) |
-| `only_main_display` | `true` | Apply only to the main display, not to cluster/auxiliary ones |
-| `cap_video_fps_to_30` | `true` | Cap `VIDEO_FPS_60` to 30 in the `ServiceDiscoveryResponse` while the overlay is enabled |
-
-#### Live data templates
-`"text"` may contain `{{name}}` placeholders that `aa-proxy-rs` replaces with live data on every poll, e.g.
-`{"text": "SoC: {{battery_level_percentage:0}}%\r\n{{speed_kmh:0}} km/h"}`.
-
-Syntax: `{{name}}`, `{{name:N}}` (N = 0-6 decimals) and `{{name | fallback}}` (shown when the value is not available; without it an empty string is used). A malformed placeholder is left as is.
-Data is collected only while the overlay is enabled, and a file without `{{` is not processed at all.
-
-| Name | Source | Unit |
-|---|---|---|
-| `battery_level_percentage` (derived from Wh values if not sent), `battery_level_wh`, `battery_capacity_wh`, `reference_air_density`, `external_temp_celsius` | `POST /battery` and head unit fuel data | %, Wh, Wh, kg/m³, °C |
-| `speed_kmh`, `speed_mph`, `speed_ms` | vehicle speed (unavailable if older than 5 s) | |
-| `odometer_km`, `trip_km` | odometer | km |
-| `tire_pressure_{fl,fr,rl,rr}_{kpa,bar,psi}` | TPMS | |
-| `range_km` | EV range estimate (`vehicle_energy_forecast`) | km |
-| `time`, `time_sec`, `date` | device local time | `HH:MM`, `HH:MM:SS`, `YYYY-MM-DD` |
-| `ws.<topic>` or `ws.<topic>.<json.path>` | latest payload of **any** websocket topic (companion app, scripts, `POST /raw-topic-data`); JSON objects/arrays are addressed by key/index, e.g. `{{ws.engine.coolant.0}}` | as sent |
-
-Text values from `ws.*` are HTML-escaped, so external data cannot inject styling. At most 64 distinct topics are remembered, payloads over 4 KiB are ignored and the expanded text is capped at 8 KiB.
-
-#### TTF fonts and HTML styling
-By default the text is drawn with the built-in 8x8 bitmap font (ASCII only). Set `overlay_font_path` in `config.toml` (or `"font_path"` in the JSON file,
-which takes precedence) to a TrueType (`.ttf`) file to get anti-aliased, proportional text with every character the font contains (e.g. Polish letters).
-A missing, empty or unparsable file silently falls back to the built-in font, and a changed file is picked up again without a restart.
-
-A font that matches the Android Auto look is [Google Sans](https://github.com/googlefonts/googlesans), published under the SIL Open Font License.
-It is not bundled with aa-proxy-rs: download the Regular `.ttf` and point `overlay_font_path` to it (e.g. `/etc/aa-proxy-rs/GoogleSans-Regular.ttf`).
-Keep in mind that a font with thousands of glyphs needs a noticeable amount of RAM once loaded (about 45 MB for Google Sans) and that rendering
-a lot of TTF text costs more CPU than the built-in font, so on small boards prefer a lighter font and a few short lines.
-
-The `text` may contain a small subset of HTML (with the built-in font the tags are simply removed):
-
-| Markup | Effect |
-|---|---|
-| `<b>`, `<strong>`, `<i>`, `<em>`, `<u>` | bold, italic, underline (bold and italic are synthesized, a regular font file is enough) |
-| `<font color="...">`, `<span style="color: ...">` | text color |
-| `<span style="background-color: ...">` (or `background`), `<mark>` | background highlight (`<mark>` is yellow by default) |
-| `<span style="font-weight: bold; font-style: italic; text-decoration: underline; font-size: 18px">` | the same effects via CSS (`font-size` 6-120 px) |
-| `<br>`, `</p>`, `</div>` | new line (in addition to `\n` and `\r\n`) |
-| `&nbsp;` `&lt;` `&gt;` `&amp;` `&quot;` `&#39;` `&apos;` `&deg;` | entities |
-
-Colors can be `#rgb`, `#rrggbb`, `rgb(r, g, b)` or a common name (`red`, `green`, `lime`, `blue`, `yellow`, `cyan`, `orange`, `gray`, ...; the basic names
-are bright variants chosen for readability on video). Unknown tags are ignored and `max_line_chars` counts only visible characters.
-Single quotes avoid escaping inside the JSON string:
-```json
-{"text_scale": 24, "text": "<b>RPM:</b> <font color='#00ff00'>2450</font><br><i>Coolant:</i> <font color='#ff3300'>92&deg;C</font>"}
-```
-
-## Live GPS location (WebSocket)
-In MITM mode the head unit sends its GPS position to the phone in the Android Auto sensor channel. With `collect_location = true` aa-proxy-rs
-captures it from the stream (the real values, before any `video_in_motion` spoofing) and pushes it live to WebSocket clients.
-The head unit has to expose a location sensor, otherwise there is nothing to publish.
-
-Connect to `ws://<aa-proxy-ip>/ws/location` - no subscribe message is needed, every text frame is one JSON sample (usually about 1 per second):
-```json
-{"lat": 52.2297, "lon": 21.0122, "accuracy_m": 5.0, "altitude_m": 110.5, "speed_mps": 13.9, "bearing_deg": 270.0, "ts_ms": 1761200000000}
-```
-`accuracy_m`, `altitude_m`, `speed_mps` and `bearing_deg` are `null` when the head unit does not send them; `ts_ms` is the proxy time (Unix epoch, ms).
-The same samples are also available as the `location` topic on the general `/ws` endpoint (send `{"type":"subscribe","topic":"location"}`),
-and as `{{ws.location.lat}}`-style overlay placeholders.
-
-Quick test: `websocat ws://<aa-proxy-ip>/ws/location`
-
-## Google Maps EV routing
-Google introduced EV routing features at [CES24](https://blog.google/products/android/android-auto-new-features-ces24/).
-The first cars to support this via Android Auto are the Ford Mustang Mach-E and F-150 Lightning.
-
-This clip shows how it works in the car:<br>
-[![This is a clip how it works in the car](https://img.youtube.com/vi/M1qf9Psu6g8/hqdefault.jpg)](https://www.youtube.com/embed/M1qf9Psu6g8)
-
-The idea of using this feature with other cars started here: https://github.com/manio/aa-proxy-rs/issues/19 in February 2025.
-After a long journey searching for someone with the knowledge and hardware that could help us obtain the logs, we finally, at the end of June 2025,
-thanks to [@SquidBytes](https://github.com/SquidBytes), got the sample data to analyze.
-
-Thanks to many hours of work by [@Deadknight](https://github.com/Deadknight) and [@gamelaster](https://github.com/gamelaster), we were finally
-able to make some use of that data.
-Unfortunately, the work is still in progress, but I am currently at a stage where, by customizing some parameters, I can provide real-time battery
-level data to `aa-proxy-rs`, and overall it makes correct estimates for my car.
-
-`aa-proxy-rs` has an embedded REST server for obtaining battery data from any source (I am using a slightly modified version of the
-[canze-rs](https://github.com/manio/canze-rs) app for this purpose).
-It reads the data on the same Raspberry Pi (connecting wirelessly to the Bluetooth OBD dongle).
-
-`aa-proxy-rs` can be configured to execute a specific data collection script when Android Auto starts and needs the battery level data, and also when it stops.
-The script can be configured in `config.toml` and is executed with the arguments `start` and `stop` accordingly.
-
-Thanks to the power of open source, even older EVs can now enjoy modern features and a much better navigation experience!
-
-## Troubleshooting
-Sometimes deleting the system Bluetooth cache at /var/lib/bluetooth and restarting bluetoothd fixes persistent issues with device connectivity.
-Consider also using "Forget" of bluetooth device in the Android phone.
-
-By default, the application logs to the file:
-`/var/log/aa-proxy-rs.log`
-
-This log can be useful for troubleshooting and diagnosing issues.
-
-You can easily download the log file via the [embedded web interface](#embedded-web-interface).
-
-## Connecting to Desktop Head Unit (DHU)
-
-You can test and use **aa-proxy-rs** with Google's **Desktop Head Unit (DHU)** in two ways:
-
-#### 1. Using a physical Raspberry Pi
-
-This method allows you to test with actual hardware and `aa-proxy-rs` running directly on the device. The flow then looks like this:
-
-**[📱 Android Phone] ⇄ [📶 BT+WiFi] ⇄ [📟 RPi with aa-proxy-rs] ⇄ [🔌 USB] ⇄ [🖥️ PC with DHU]**
-
-Steps:
-
-- Connect the Raspberry Pi to your PC or laptop running Linux or macOS (depending on where DHU is installed)
-- Pair your Android phone with the Raspberry Pi over Bluetooth
-- After pairing and connection, you should see a USB device appear on your host system. Use `dmesg` to confirm:
-```
-[Mon Aug 25 15:24:43 2025] usb 3-1: new high-speed USB device number 84 using xhci_hcd
-[Mon Aug 25 15:24:43 2025] usb 3-1: New USB device found, idVendor=18d1, idProduct=2d00, bcdDevice= 6.12
-[Mon Aug 25 15:24:43 2025] usb 3-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
-[Mon Aug 25 15:24:43 2025] usb 3-1: Product: aa-proxy-rs (Raspberry Pi Zero 2 W Rev 1.0)
-[Mon Aug 25 15:24:43 2025] usb 3-1: Manufacturer: aa-proxy
-[Mon Aug 25 15:24:43 2025] usb 3-1: SerialNumber: 00000000a3f7d2c9
-```
-
-- Then launch DHU with:  
-`desktop-head-unit --usb=00000000a3f7d2c9`
-- If you have problems, try to disable `legacy` mode
-
-#### 2. Without Raspberry Pi (host-only testing)
-
-If you want to run the `aa-proxy-rs` application itself for development or functional testing — without using a physical Raspberry Pi — you can build and run it **natively** on the same platform where DHU is running (Linux/macOS).
-
-In this setup, we recommend using the `wired` option in the config, which enables a USB-based connection between your phone and host machine. The flow then looks like this:
-
-**[📱 Android Phone] ⇄ [🔌 USB] ⇄ [💻 PC with aa-proxy-rs] ⇄ [🖥️ DHU]**
-
-To make this work, follow these steps:
-
-1. In the `aa-proxy-rs` configuration:
-   - Enable the `dhu` option
-   - Enable the `wired` option and provide your phone's **VID:PID** (vendor ID and product ID)
-2. Compile and launch `aa-proxy-rs` on your host
-3. Connect your Android phone via USB  
-   *(Note: you may need to unlock the screen after connecting)*
-4. `aa-proxy-rs` should detect and connect to the phone, then wait for DHU to connect
-5. Launch DHU **without any arguments**: `desktop-head-unit`
-
-## History and Motivation
-There are many commercial solutions available for wireless Android Auto, such as AAWireless or Motorola MA1. I even bought a
-clone from AliExpress — but unfortunately, it didn’t work in my car (I ended up giving it to a friend who had a compatible vehicle).
-
-Thanks to [Nicnl](https://www.reddit.com/user/Nicnl/) on Reddit, who commented under [this post](https://www.reddit.com/r/RenaultZoe/comments/1c5eg2g/working_wireless_aa_for_rlink1_based_zoe/),
-I discovered a great open-source project based on Raspberry Pi hardware:
-[**WirelessAndroidAutoDongle**](https://github.com/nisargjhaveri/WirelessAndroidAutoDongle) by [Nisarg Jhaveri](https://github.com/nisargjhaveri).
-
-The author did some excellent research and created a working DIY solution — and most importantly, he shared it openly with the community.
-That’s something I truly admire and appreciate!
-
-Because the project is open source, I was even able to run additional LoRa hardware on the same Raspberry Pi for a completely different purpose.
-
-The original project uses a daemon called `aawgd`, which handles proxying data between the phone and the USB-connected head unit.
-Unfortunately (or fortunately!), the original implementation wasn’t always reliable in my case — I experienced crashes, failed reconnections,
-and the need to restart the service manually.
-
-After submitting [this pull request](https://github.com/nisargjhaveri/WirelessAndroidAutoDongle/pull/196), I decided to create a Rust-based
-alternative to `aawgd`. That’s how this project started — by reimplementing the C++ code into a new, standalone application written in Rust.
-
-## Coding
-From the beginning, I aimed to simplify parts of the original code wherever possible.
-This project also became a great opportunity (and a lot of fun!) to dive deeper into how the system was designed and how everything works under the hood.
-
-One of the biggest challenges I faced was implementing reliable bidirectional I/O forwarding.
-Since the entire application is asynchronous and uses [Tokio](https://tokio.rs/), my first instinct was to use [`copy_bidirectional`](https://docs.rs/tokio/latest/tokio/io/fn.copy_bidirectional.html).
-However, this approach didn’t work as expected — likely due to how the USB socket for the `usb-gadget` kernel module interacts with polling/epoll mechanisms.
-
-I also experimented with running separate read/write operations inside Tokio tasks, but ultimately found a better solution:
-using the modern [io_uring](https://kernel.dk/io_uring.pdf) interface via the [`tokio_uring`](https://github.com/tokio-rs/tokio-uring) library.
-
-This approach turned out to be both highly efficient and completely stable — solving the problem in a clean and performant way.
-
-## Limitations
-- The project depends on the kernel-level [io_uring](https://kernel.dk/io_uring.pdf) API for its core data transfer functionality.
-  As a result, **Linux kernel version 5.10 or newer is required**.
-
-- Please note: I work on this project in my free time as a hobby.
-  While I do my best to respond and fix issues, I can't always guarantee quick replies or provide ETAs for requested features.
-
-## How it works (technical)
-The connection process is quite complex and involves several carefully timed steps to establish a stable link between the phone and the car head unit. Below is an overview of what the app does from start to finish:
-
-- **USB:** Disable all existing USB gadgets.
-- **USB:** Register for uevents to monitor USB state changes.
-- Start a local TCP server.
-- **Bluetooth:** Power up the Bluetooth adapter and make it discoverable and pairable.
-- **Bluetooth:** Register two profiles:
-  - One for Android Auto,
-  - One for a fake headset (to trick the phone into recognizing a wireless Android Auto head unit).
-- When a phone connects to the Android Auto profile, the app sends two frames with specific Google protocol data:
-  - `WifiStartRequest`: includes the IP address and port of the TCP server the phone should connect to.
-  - `WifiInfoResponse`: contains the Access Point information for the Wi-Fi connection.
-- After receiving a successful response, the tool disables Bluetooth.
-- The phone connects to the car’s Bluetooth (e.g., for phone calls).
-- Simultaneously, the phone connects via Wi-Fi to our TCP server on the specified port.
-- **USB:** Switch USB gadgets to “default” followed by “accessory” mode to enable proper USB data transmission to the car head unit (fooling the car into thinking the phone is connected via USB).
-- **Final stage:** Bidirectional forwarding of data between the TCP client (phone) and USB port (car).
-
-The USB side is the active initiator of data transmission, starting with sending a 10-byte first frame. Because of this, timing is critical:
-- If the USB dongle connection starts too early (before the phone is connected), the transmission begins but the TCP socket isn’t ready yet.
-- Conversely, if the phone starts too early and the USB connection is not ready, data cannot be sent to the phone, causing Android Auto to close or timeout the connection.
-
-Proper synchronization between these steps ensures a stable and reliable connection.
-
-## Demo
-[![asciicast](https://asciinema.org/a/686949.svg)](https://asciinema.org/a/686949)
-
-## Manual configuration
-Default startup config file is `/etc/aa-proxy-rs/config.toml`.
-
-Configuration options are documented in comments, but these needs some more attention:<br>
-- `legacy`<br>
-Original `aawgd` is using two USB gadgets: **default** and **accessory**. When connecting to car headunit, it switches first to **default** then to **accessory**.
-During my development I found out that my car headunit doesn't need this switching. It is working fine connecting directly to **accessory** gadget.
-Moreover with this approach it is much faster and doesn't need to wait for USB events in dedicated _UEvent_ thread. As the result I decided to leave the old (legacy)
-code under this switch for compatibility with some headunits.<br>
-In short: if you have problems with USB connection try to enable the legacy mode.
-
-- `connect`<br>
-By default without this option the aa-proxy-rs is starting but it is only visible as a bluetooth dongle, to which you have to connect manually from your phone to
-initiate AndroidAuto connection. If I am correct this was called `dongle mode` in `aawgd`.<br>
-If you provide `connect` option with default `00:00:00:00:00:00` wildcard address, then the daemon is trying to connect to known (paired?) bluetooth devices (phones) in a loop
-(the **bluetoothd** have a cached list of recently connected devices in /var/lib/bluetooth).<br>
-If you set this option to specific `MAC_ADDRESS` where MAC_ADDRESS is the MAC of your phone (bluetooth), then the aa-proxy-rs will try to connect only to this specified device
-in a loop (ignoring all **bluetoothd** cached devices).
-
-## Building
-
-If you'd like to build the SD card images yourself, head over to our Buildroot repository:<br>
-**https://github.com/aa-proxy/buildroot**
-
-There you’ll find all the necessary tools and instructions to generate custom images tailored to your hardware or specific needs.
-
-## Stand-alone Usage
-
-While the aa-proxy-rs binary is typically used as part of the prebuilt system image, it can also be run manually:
-
-```
-Usage: aa-proxy-rs [OPTIONS]
-
-Options:
-  -c, --config <CONFIG>         Config file path [default: /etc/aa-proxy-rs/config.toml]
-  -g, --generate-system-config  Generate system config and exit
-  -h, --help                    Print help
-  -V, --version                 Print version
-```
-
-> [!WARNING]
-> Kernel Requirements for Stand-alone Usage
->
-> If you plan to run **aa-proxy-rs** on your own system (outside of the provided system images), be aware that additional **custom kernel modules** are required for full functionality. These modules are not upstreamed and must be built separately.
-
-You can find the necessary patches here:  
-👉 **[https://github.com/aa-proxy/buildroot/tree/main/external/patches/linux](https://github.com/aa-proxy/buildroot/tree/main/external/patches/linux)**
-
-Please keep this in mind when creating your own custom solution with `aa-proxy-rs`.
-
-To achieve full functionality similar to the official Buildroot-based images, make sure the following kernel options are enabled as well:
-- CONFIG_USB_CONFIGFS_UEVENT
-- CONFIG_USB_CONFIGFS_F_ACC
-- CONFIG_BT_RFCOMM
-- CONFIG_BT_RFCOMM_TTY
-
-## Developer Setup
-To ensure a consistent development environment, this project includes a setup script that configures Git hooks and other local tooling.  
-Run the following script after cloning the repository:
-`./setup-dev.sh`
-
-This will configure Git to use repository-managed hooks.
-
-### Why this is needed
-Git hooks are not shared automatically between developers. Without this setup, local hooks (such as formatting checks) will not run.
-
-This script ensures that everyone working on the project uses the same development rules (e.g. `cargo fmt` checks before commits).  
-If you prefer to configure hooks manually, you can run:  
-`git config core.hooksPath .githooks`
-
-However, using `setup-dev.sh` is the recommended approach.
-
-## Similar/other open source AndroidAuto-related projects
-- https://github.com/nisargjhaveri/WirelessAndroidAutoDongle
-- https://github.com/nisargjhaveri/AAWirelessGateway
-- https://github.com/openDsh/openauto
-- https://github.com/qhuyduong/AAGateway
-- https://github.com/Demon000/web-auto
-- https://github.com/f1xpl/openauto
-- https://github.com/gamelaster/opengal_proxy
-- https://github.com/tomasz-grobelny/AACS
+1.  aa-proxy-rs HDMI Grabber Switcher (Audi MIB3)
+    =============================================
+
+    A customized fork of [`aa-proxy/aa-proxy-rs`](https://github.com/aa-proxy/aa-proxy-rs) designed to run on a **Raspberry Pi 4 Model B** in USB Gadget (FunctionFS) mode.
+
+    This project enables seamless switching between **Wireless Android Auto** and an **external HDMI video source** on the factory infotainment display of an **Audi A1 (MIB3)**.
+
+    Using a USB 3.0 HDMI capture device and real-time H.264 video stream injection, the system allows you to display an external HDMI source (such as an N100 mini PC, dashcam, or media player) directly on the original Audi infotainment screen without disconnecting the Android Auto session.
+
+    * * * * *
+
+    ✨ Features
+    ----------
+
+    ### Real-Time HDMI Video Injection
+
+    Implemented in `src/hdmi_switch.rs`.
+
+    -   Opens a local TCP listener on `127.0.0.1:5055`.
+    -   Receives an H.264 video stream from the HDMI capture pipeline.
+    -   Replaces the original Android Auto video stream while HDMI mode is active.
+    -   Keeps the existing Android Auto USB session alive.
+    -   Instantly restores the smartphone video stream when switching back.
+
+    ### Dual Switching Mechanism
+
+    Two independent methods are available to switch between Android Auto and HDMI mode.
+
+    **1\. Physical GPIO Button**
+
+    -   Uses Raspberry Pi BCM GPIO 26 (physical pin 37).
+    -   Configured with an internal pull-up resistor (`PUD_UP`).
+    -   A momentary normally-open push button toggles the display mode.
+    -   Connect the button between GPIO 26 and GND.
+
+    **2\. Audi MMI Touchscreen Gesture**
+
+    -   Implemented in `src/mitm.rs`.
+    -   Touch and hold the top-left corner of the touchscreen for **3 seconds**.
+    -   Trigger zone: `x < 150 && y < 150`.
+    -   Touch events are intercepted and swallowed during the gesture to prevent accidental input from reaching the smartphone.
+
+    ### On-Demand HDMI Capture & Transcoding
+
+    Implemented in `hdmi-switcher/infotainment_switcher.py`.
+
+    -   Captures video from `/dev/video0`.
+    -   Input format: MJPEG, 1280 × 720 at 30 FPS.
+    -   Transcodes to H.264 Baseline using FFmpeg.
+    -   Optimized for low latency using `ultrafast` and `zerolatency` encoding presets.
+    -   FFmpeg only runs while HDMI mode is active.
+    -   Automatically stops transcoding when switching back to Android Auto, minimizing CPU usage.
+
+    ### Automatic Startup with systemd
+
+    Two systemd services manage the application:
+
+    -   `aaw-bridge.service` – Starts the aa-proxy-rs USB FunctionFS bridge.
+    -   `infotainment-switcher.service` – Monitors GPIO and touchscreen triggers and manages HDMI switching.
+
+    Both services are configured to start automatically at boot.
+
+    * * * * *
+
+    🛠️ Hardware Requirements
+    -------------------------
+
+    | Component | Specification |
+    | --- | --- |
+    | Single-board computer | Raspberry Pi 4 Model B |
+    | Vehicle head unit | Audi A1 MIB3 infotainment system |
+    | USB connection | USB-C data connection between Raspberry Pi and Audi |
+    | HDMI capture device | Guermok USB 3.0 HDMI Video Grabber |
+    | Capture device | Detected as `/dev/video0`, MJPEG capable |
+    | HDMI source | N100 Mini PC, dashcam, media player, or another HDMI device |
+    | Physical switch | Momentary normally-open push button |
+
+    ### GPIO Wiring (Raspberry Pi 4B)
+
+    Connect the physical push button as follows:
+
+    | Signal | BCM GPIO | Physical Pin |
+    | --- | --- | --- |
+    | Button input | GPIO 26 | 37 |
+    | Ground | GND | 39 |
+
+    The GPIO input uses the internal pull-up resistor (`PUD_UP`), so the button is active LOW.
+
+    When the button is pressed, GPIO 26 is connected to GND.
+
+    * * * * *
+
+    🏗️ System Architecture
+    -----------------------
+
+    text
+
+    ```
+                        Wireless Android Auto
+                                |
+                                v
+                        +---------------+
+                        |  Smartphone   |
+                        +---------------+
+                                |
+                             Wi-Fi/BT
+                                |
+                                v
+                      +-------------------+
+                      |     aa-proxy-rs   |
+                      |      (MITM)       |
+                      +-------------------+
+                                |
+                           USB FunctionFS
+                                |
+                                v
+                      +-------------------+
+                      |   Audi MIB3      |
+                      | Infotainment     |
+                      |     Display      |
+                      +-------------------+
+                                ^
+                                |
+                      H.264 Video Injection
+                                |
+                         TCP 127.0.0.1:5055
+                                |
+                      +-------------------+
+                      |      FFmpeg       |
+                      +-------------------+
+                                ^
+                                |
+                      +-------------------+
+                      |  HDMI Capture     |
+                      |     /dev/video0   |
+                      +-------------------+
+                                ^
+                                |
+                      +-------------------+
+                      | External HDMI     |
+                      |      Source       |
+                      +-------------------+
+
+           Switching Controller: infotainment_switcher.py
+
+              GPIO 26 (Physical Pin 37)
+                           |
+                           +------+
+                                  |
+              3-second MMI Touch  |
+              Hold (Top-Left)     |
+                           |      |
+                           v      v
+                      Mode Toggle
+
+    ```
+
+    ### Switching Logic
+
+    **Default State – Android Auto Mode**
+
+    -   aa-proxy-rs bridges the wireless Android Auto connection.
+    -   The original smartphone video stream is displayed.
+    -   FFmpeg is stopped.
+    -   The HDMI capture device is not actively transcoded.
+
+    **Switch to HDMI Mode**
+
+    1.  Press the GPIO button or hold the top-left touchscreen corner for 3 seconds.
+    2.  The switching controller creates `/tmp/aaw_toggle_trigger`.
+    3.  HDMI mode is activated by creating `/tmp/hdmi_active`.
+    4.  FFmpeg starts capturing `/dev/video0`.
+    5.  The captured video is transcoded to H.264.
+    6.  The video stream is sent to `127.0.0.1:5055`.
+    7.  aa-proxy-rs injects the HDMI video stream into the Audi MIB3 display.
+
+    **Switch Back to Android Auto**
+
+    1.  Trigger either switching method again.
+    2.  FFmpeg is stopped.
+    3.  `/tmp/hdmi_active` is removed.
+    4.  The original Android Auto video stream is restored.
+
+    The Android Auto connection remains active throughout the switching process.
+
+    * * * * *
+
+    🚀 Installation & Build Guide
+    -----------------------------
+
+    The following instructions assume a Raspberry Pi 4B running Raspberry Pi OS.
+
+    ### 1\. Install Dependencies
+
+    Update the system and install the required packages:
+
+    bash
+
+    ```
+    sudo apt-get update
+
+    sudo apt-get install -y\
+        ffmpeg\
+        python3-rpi.gpio\
+        build-essential\
+        pkg-config\
+        libssl-dev\
+        libclang-dev
+
+    ```
+
+    Install the Rust toolchain if it is not already available:
+
+    bash
+
+    ```
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+    source "$HOME/.cargo/env"
+
+    ```
+
+    ### 2\. Clone and Build aa-proxy-rs
+
+    Clone this repository:
+
+    bash
+
+    ```
+    cd /opt
+
+    sudo git clone\
+        https://github.com/raspiuser1/aa-proxy-rs-hdmi-switcher.git\
+        aa-proxy-rs
+
+    sudo chown -R "$USER":"$USER" /opt/aa-proxy-rs
+
+    cd /opt/aa-proxy-rs
+
+    ```
+
+    **Important: Build without default Cargo features!**
+
+    The Raspberry Pi USB FunctionFS gadget configuration is incompatible with the `io-uring` backend used by the default Cargo feature set.
+
+    Therefore, the application must be compiled using `--no-default-features`.
+
+    The following build configuration also reduces compilation and linking overhead on the Raspberry Pi 4B:
+
+    bash
+
+    ```
+    CARGO_PROFILE_RELEASE_LTO=false\
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4\
+    cargo build --release --no-default-features -j 3
+
+    ```
+
+    After compilation, stop the running bridge service and install the new binary:
+
+    bash
+
+    ```
+    sudo systemctl stop aaw-bridge.service 2>/dev/null || true
+
+    sudo cp target/release/aa-proxy-rs /usr/local/bin/aa-proxy-rs
+
+    ```
+
+    ### 3\. Install the HDMI Switcher
+
+    Copy the Python switching script:
+
+    bash
+
+    ```
+    sudo cp\
+        /opt/aa-proxy-rs/hdmi-switcher/infotainment_switcher.py\
+        /home/pi/infotainment_switcher.py
+
+    sudo chmod +x /home/pi/infotainment_switcher.py
+
+    ```
+
+    Install the systemd service files:
+
+    bash
+
+    ```
+    sudo cp /opt/aa-proxy-rs/hdmi-switcher/*.service\
+        /etc/systemd/system/
+
+    ```
+
+    Reload systemd and enable both services:
+
+    bash
+
+    ```
+    sudo systemctl daemon-reload
+
+    sudo systemctl enable --now\
+        aaw-bridge.service\
+        infotainment-switcher.service
+
+    ```
+
+    ### 4\. Verify Installation
+
+    Check the status of both services:
+
+    bash
+
+    ```
+    systemctl status\
+        aaw-bridge.service\
+        infotainment-switcher.service\
+        --no-pager
+
+    ```
+
+    Both services should report:
+
+    text
+
+    ```
+    Active: active (running)
+
+    ```
+
+    The `aaw-bridge.service` logs should also contain:
+
+    text
+
+    ```
+    Initializing USB Manager (FunctionFS)
+
+    ```
+
+    * * * * *
+
+    ⚙️ Configuration & Customization
+    --------------------------------
+
+    ### Touchscreen Gesture
+
+    The default touchscreen trigger zone is located in the top-left corner.
+
+    Configured in the relevant touch handling implementation:
+
+    rust
+
+    ```
+    ptr.x < 150 && ptr.y < 150
+
+    ```
+
+    Default hold duration:
+
+    rust
+
+    ```
+    Duration::from_secs(3)
+
+    ```
+
+    You can adjust the coordinates and hold duration to suit your infotainment display.
+
+    ### HDMI Video Encoding
+
+    Configured in:
+
+    `hdmi-switcher/infotainment_switcher.py`
+
+    Default capture and encoding parameters:
+
+    | Parameter | Value |
+    | --- | --- |
+    | Input device | `/dev/video0` |
+    | Input format | MJPEG |
+    | Resolution | 1280 × 720 |
+    | Frame rate | 30 FPS |
+    | Output codec | H.264 |
+    | H.264 profile | Baseline |
+    | H.264 level | 3.1 |
+    | Bitrate | 4000 kbps |
+    | B-frames | 0 |
+    | GOP size | 30 |
+    | Preset | ultrafast |
+    | Tune | zerolatency |
+
+    The H.264 Baseline profile and low-latency encoding settings are selected for compatibility with the Audi MIB3 hardware video decoder.
+
+    ### GPIO Button
+
+    The default GPIO configuration is:
+
+    python
+
+    ```
+    BUTTON_PIN = 26
+
+    ```
+
+    If you use another BCM GPIO pin, update this value accordingly.
+
+    Remember to change the physical wiring as well.
+
+    * * * * *
+
+    🧪 Bench Testing (Without the Vehicle)
+    --------------------------------------
+
+    You can test the switching functionality without connecting the Raspberry Pi to the Audi head unit.
+
+    ### Simulate a Switching Event
+
+    Connect to the Raspberry Pi over SSH and execute:
+
+    bash
+
+    ```
+    touch /tmp/aaw_toggle_trigger
+
+    ```
+
+    This simulates a physical button press.
+
+    Check whether FFmpeg starts:
+
+    bash
+
+    ```
+    pgrep -a ffmpeg
+
+    ```
+
+    Execute the trigger again to switch back to Android Auto mode:
+
+    bash
+
+    ```
+    touch /tmp/aaw_toggle_trigger
+
+    ```
+
+    FFmpeg should stop.
+
+    ### Test with Google's Desktop Head Unit (DHU)
+
+    The Android Auto video pipeline can also be tested using Google's Desktop Head Unit.
+
+    1.  Open the aa-proxy-rs configuration file:
+
+        bash
+
+        ```
+        sudo nano /etc/aa-proxy-rs/config.toml
+
+        ```
+
+    2.  Enable DHU mode:
+
+        toml
+
+        ```
+        dhu = true
+
+        ```
+
+    3.  Restart the bridge:
+
+        bash
+
+        ```
+        sudo systemctl restart aaw-bridge.service
+
+        ```
+
+    4.  Connect Google's Desktop Head Unit or Headunit Reloaded over TCP port `5277`.
+    5.  Test both switching methods:
+        -   GPIO 26 physical button.
+        -   Three-second touchscreen hold gesture in the top-left corner.
+
+    **Important:** Set `dhu = false` again before connecting the Raspberry Pi to the Audi vehicle.
+
+    * * * * *
+
+    🔧 Troubleshooting
+    ------------------
+
+    | Problem | Possible Cause | Solution |
+    | --- | --- | --- |
+    | `aaw-bridge.service` exits with an io-uring error | Binary compiled with default Cargo features | Rebuild using `--no-default-features` |
+    | `cp: Text file busy` when updating the binary | Bridge service is still running | Stop `aaw-bridge.service` before copying |
+    | `/dev/video0` not found | HDMI capture card not detected | Check the USB connection and run `ls -l /dev/video*` |
+    | Black screen in HDMI mode | Unsupported capture format or resolution | Check supported formats using `v4l2-ctl --list-formats-ext -d /dev/video0` |
+    | FFmpeg does not start | HDMI mode was not activated or capture device is unavailable | Check the switcher logs and verify `/tmp/hdmi_active` |
+    | GPIO button does not work | Incorrect wiring or GPIO configuration | Verify GPIO 26, GND and the `PUD_UP` configuration |
+    | Touchscreen gesture does not work | Incorrect trigger coordinates or hold duration | Check the touchscreen event handling in `src/mitm.rs` |
+
+    ### Useful Diagnostic Commands
+
+    Check service logs:
+
+    bash
+
+    ```
+    journalctl -u aaw-bridge.service -f
+
+    ```
+
+    bash
+
+    ```
+    journalctl -u infotainment-switcher.service -f
+
+    ```
+
+    Check HDMI capture devices:
+
+    bash
+
+    ```
+    ls -l /dev/video*
+
+    ```
+
+    Check available capture formats:
+
+    bash
+
+    ```
+    v4l2-ctl --list-formats-ext -d /dev/video0
+
+    ```
+
+    Check whether FFmpeg is running:
+
+    bash
+
+    ```
+    pgrep -a ffmpeg
+
+    ```
+
+    Check the HDMI mode status:
+
+    bash
+
+    ```
+    ls -l /tmp/hdmi_active
+
+    ```
+
+    * * * * *
+
+    📁 Project Structure
+    --------------------
+
+    text
+
+    ```
+    aa-proxy-rs/
+    │
+    ├── src/
+    │   ├── hdmi_switch.rs
+    │   ├── mitm.rs
+    │   └── ...
+    │
+    ├── hdmi-switcher/
+    │   ├── infotainment_switcher.py
+    │   ├── aaw-bridge.service
+    │   └── infotainment-switcher.service
+    │
+    ├── Cargo.toml
+    └── README.md
+
+    ```
+
+    * * * * *
+
+    🙏 Credits & Upstream
+    ---------------------
+
+    This project is based on the original:
+
+    -   **Upstream project:** [aa-proxy/aa-proxy-rs](https://github.com/aa-proxy/aa-proxy-rs)
+    -   **Customized fork:** raspiuser1/aa-proxy-rs-hdmi-switcher
+
+    All original aa-proxy-rs functionality and development credit belongs to the upstream project and its contributors.
+
+    The HDMI capture integration, video stream switching functionality, GPIO trigger and touchscreen switching modifications are part of this customized fork.
+
+    **Maintainer:** @raspiuser1
+
+    * * * * *
+
+    ⚠️ Disclaimer
+    -------------
+
+    This project is an independent, community-developed modification and is not affiliated with, endorsed by, or supported by Audi, Google, or the original aa-proxy-rs developers.
+
+    Use this software at your own risk. Always test the setup safely before using it in a vehicle. Do not operate external video sources while driving if doing so could distract the driver or violate local regulations.
+
+    **Tip voor GitHub:** voeg eventueel nog een foto of korte video van het werkende systeem toe bovenaan de README. Een foto van de Raspberry Pi, HDMI grabber en het Audi MMI-scherm maakt het project meteen een stuk aantrekkelijker en begrijpelijker voor andere ontwikkelaars.
+
+ChatGPT is AI en kan fouten maken.
