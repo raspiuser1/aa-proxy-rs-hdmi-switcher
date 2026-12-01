@@ -26,7 +26,6 @@ use crate::mitm_prettyprint::{
     pkt_debug, pkt_debug_with_full_frame, update_debug_channel_kinds, PacketDebugServiceKind,
     PktDebugFullFrameBuffers,
 };
-use crate::sdr_snapshot;
 use crate::sdr_ui;
 use crate::ssl::{AaConnection, SslMemBuf, TlsBackend};
 use crate::vendor_ext::{
@@ -194,8 +193,6 @@ pub struct ModifyContext {
     pub(crate) injected_channels: HashSet<u8>,
     /// Channel of the synthetic navigation_status_service (inject_navigation_status).
     pub(crate) injected_nav_channel: Option<u8>,
-    /// Message ids already seen on the synthetic navigation channel (logged once each).
-    pub(crate) injected_nav_seen: HashSet<u16>,
     /// Synthetic Bluetooth passthrough service/channel, if advertised by aa-proxy-rs.
     pub(crate) injected_bluetooth_channel: Option<u8>,
     /// Whether the synthetic real-HU Bluetooth passthrough channel has been
@@ -1279,21 +1276,27 @@ fn choose_bt_sco_media_bridge_sink(
         let audio_type_score = match preferred_audio_type {
             // Call-audio mode: try GUIDANCE first because several HUs mute MEDIA
             // while a phone call/microphone session is active.
+            // Call-audio mode: try GUIDANCE first because several HUs mute MEDIA
+            // while a phone call/microphone session is active.
             BtScoMediaBridgeAudioType::Guidance => match audio_type {
                 AUDIO_STREAM_GUIDANCE => 0,
                 AUDIO_STREAM_MEDIA => 40,
                 AUDIO_STREAM_SYSTEM_AUDIO => 80,
                 _ => 120,
             },
-            // Auto is the legacy behaviour: prefer normal media first.
-            BtScoMediaBridgeAudioType::Media | BtScoMediaBridgeAudioType::Auto => {
-                match audio_type {
-                    AUDIO_STREAM_MEDIA => 0,
-                    AUDIO_STREAM_GUIDANCE => 40,
-                    AUDIO_STREAM_SYSTEM_AUDIO => 80,
-                    _ => 120,
-                }
-            }
+            BtScoMediaBridgeAudioType::Media => match audio_type {
+                AUDIO_STREAM_MEDIA => 0,
+                AUDIO_STREAM_GUIDANCE => 40,
+                AUDIO_STREAM_SYSTEM_AUDIO => 80,
+                _ => 120,
+            },
+            // Legacy behaviour: prefer normal media first.
+            BtScoMediaBridgeAudioType::Auto => match audio_type {
+                AUDIO_STREAM_MEDIA => 0,
+                AUDIO_STREAM_GUIDANCE => 40,
+                AUDIO_STREAM_SYSTEM_AUDIO => 80,
+                _ => 120,
+            },
         };
 
         for acfg in sink.audio_configs.iter() {
@@ -1336,17 +1339,7 @@ async fn update_last_service_discovery_response(
     match protobuf_json_mapping::print_to_string(msg) {
         Ok(json_string) => match serde_json::from_str::<serde_json::Value>(&json_string) {
             Ok(json_value) => {
-                *last_service_discovery_response.write().await = Some(json_value.clone());
-                // Persist the most recently observed SDR for the web SDR Info page.
-                // Failure is non-fatal: keep the live AA session and in-memory SDR.
-                if let Err(e) = sdr_snapshot::save(&json_value).await {
-                    warn!(
-                        "{} could not persist last SDR to {}: {}",
-                        get_name(proxy_type),
-                        sdr_snapshot::LAST_SDR_PATH,
-                        e
-                    );
-                }
+                *last_service_discovery_response.write().await = Some(json_value);
             }
             Err(e) => {
                 warn!(
@@ -2699,19 +2692,6 @@ pub async fn pkt_modify_hook(
         }
     }
 
-    // The HU acknowledges the DATA injected by the SCO media bridge with the bridge's own
-    // session id. The phone never sent that data, so keep those ACKs away from it.
-    if cfg.bt_sco
-        && cfg.bt_sco_media_bridge
-        && proxy_type == ProxyType::MobileDevice
-        && flow == PacketFlow::ToEndpoint
-        && pkt.channel != 0
-        && message_id == MEDIA_MESSAGE_ACK as i32
-        && bt_sco_media_bridge::consume_bridge_ack(pkt.channel, data)
-    {
-        return Ok(PacketAction::Drop);
-    }
-
     if cfg.bt_sco
         && cfg.bt_sco_mic_bridge
         && proxy_type == ProxyType::MobileDevice
@@ -2757,6 +2737,27 @@ pub async fn pkt_modify_hook(
     let map_album_art_h264_active = crate::map_album_art_h264::is_active(cfg);
     let tap_media_active =
         tap_media && (ctx.media_dump_base_port.is_some() || !ctx.media_channels.is_empty());
+    if proxy_type == ProxyType::HeadUnit
+        && flow == PacketFlow::FromEndpoint
+        && (pkt.flags & _CONTROL) == 0
+        && crate::hdmi_switch::inspect_hu_input(&pkt.payload)
+    {
+        return Ok(PacketAction::Drop);
+    }
+
+    if proxy_type == ProxyType::MobileDevice
+        && flow == PacketFlow::FromEndpoint
+        && (pkt.flags & _CONTROL) == 0
+        && crate::overlay::is_registered_video_channel(pkt.channel)
+    {
+        if let Some(ref hu_tx) = ctx.hu_tx {
+            crate::hdmi_switch::update_session(pkt.channel, hu_tx);
+        }
+        if crate::hdmi_switch::should_drop_phone_video(pkt.channel) {
+            return Ok(PacketAction::Drop);
+        }
+    }
+
     let overlay_active = proxy_type == ProxyType::MobileDevice
         && flow == PacketFlow::FromEndpoint
         && (pkt.flags & _CONTROL) == 0
@@ -3734,7 +3735,6 @@ pub async fn pkt_modify_hook(
                 cfg.overlay_hw_accel,
                 &cfg.overlay_v4l2_decoder,
                 &cfg.overlay_v4l2_encoder,
-                &ctx.injected_media_profile_ids,
             );
 
             // Populate media tap channels from the final rewritten SDR. Ports are opened
@@ -4577,7 +4577,6 @@ pub async fn proxy<D: IoDeviceTrait>(
         injected_service_ids: HashSet::new(),
         injected_channels: HashSet::new(),
         injected_nav_channel: None,
-        injected_nav_seen: HashSet::new(),
         injected_bluetooth_channel: None,
         bt_real_hu_passthrough_channel_open: false,
         injected_media_display: HashMap::new(),
@@ -4681,28 +4680,7 @@ pub async fn proxy<D: IoDeviceTrait>(
                         service_id
                     );
 
-                    let channel = pkt.channel;
                     tx.send(pkt).await?;
-
-                    // A real cluster HU sends INSTRUMENT_CLUSTER_START after opening the channel;
-                    // nav apps (CarNavigationStatusManager onStart) only send status after it.
-                    if ctx.injected_nav_channel == Some(channel) {
-                        let id = NavigationStatusMessageId::INSTRUMENT_CLUSTER_START as u16;
-                        let mut payload = vec![(id >> 8) as u8, (id & 0xff) as u8];
-                        payload.extend(NavigationStatusStart::new().write_to_bytes()?);
-                        tx.send(Packet {
-                            channel,
-                            flags: ENCRYPTED | FRAME_TYPE_FIRST | FRAME_TYPE_LAST,
-                            final_length: None,
-                            payload,
-                        })
-                        .await?;
-                        info!(
-                            "{} <yellow>transparency:</> sent INSTRUMENT_CLUSTER_START on injected navigation channel <b>{:#04x}</>",
-                            get_name(proxy_type),
-                            channel
-                        );
-                    }
                     continue;
                 }
 
@@ -4735,21 +4713,6 @@ pub async fn proxy<D: IoDeviceTrait>(
                 // Synthetic navigation channel: let pkt_modify_hook see whole messages
                 // (VehicleEnergyForecast -> websocket, WASM navigation hooks), then drop.
                 if ctx.injected_nav_channel == Some(pkt.channel) {
-                    let first_id = (pkt.flags & FRAME_TYPE_FIRST != 0)
-                        .then(|| pkt.payload.get(0..2))
-                        .flatten()
-                        .map(|b| u16::from_be_bytes([b[0], b[1]]));
-                    if let Some(id) = first_id {
-                        if ctx.injected_nav_seen.insert(id) {
-                            info!(
-                                "{} injected navigation channel: first {} (0x{:04X}), {} bytes",
-                                get_name(proxy_type),
-                                ssl_trace_navigation_msg_name(id),
-                                id,
-                                pkt.payload.len()
-                            );
-                        }
-                    }
                     if pkt.flags & FRAME_TYPE_MASK == FRAME_TYPE_MASK {
                         let _ = pkt_modify_hook(
                             proxy_type,
@@ -5088,7 +5051,6 @@ mod tests {
             injected_service_ids: HashSet::new(),
             injected_channels: HashSet::new(),
             injected_nav_channel: None,
-            injected_nav_seen: HashSet::new(),
             injected_bluetooth_channel: None,
             bt_real_hu_passthrough_channel_open: false,
             injected_media_display: HashMap::new(),

@@ -1,0 +1,13 @@
+[Unit]
+Description=GPIO 26 HDMI Grabber Switcher voor Android Auto
+After=aaw-bridge.service
+Wants=aaw-bridge.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/pi/infotainment_switcher.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

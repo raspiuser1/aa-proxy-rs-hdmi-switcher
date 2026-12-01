@@ -14,18 +14,7 @@
   </head>
 
   <body>
-    <nav class="action-rail" aria-label="Dashboard navigation">
-      <button type="button" class="rail-btn page-tab is-active" id="page-nav-config" data-page="config" data-label="Configuration" aria-label="Configuration" aria-pressed="true">⚙️</button>
-      <button type="button" class="rail-btn page-tab" id="page-nav-overlay" data-page="overlay" data-label="Overlay Editor" aria-label="Overlay Editor" aria-pressed="false">🖥️</button>
-      <button type="button" class="rail-btn page-tab" id="page-nav-wasm-store" data-page="wasm-store" data-label="WASM Store" aria-label="WASM Store" aria-pressed="false">🧩</button>
-      <button type="button" class="rail-btn page-tab" id="page-nav-sdr-ui" data-page="sdr-ui" data-label="SDR UI Editor" aria-label="SDR UI Editor" aria-pressed="false">📐</button>
-      <button type="button" class="rail-btn page-tab" id="page-nav-sdr-info" data-page="sdr-info" data-label="SDR Info" aria-label="SDR Info" aria-pressed="false">📡</button>
-      <button type="button" class="rail-btn page-tab" id="page-nav-display-injection" data-page="display-injection" data-label="Display Injection" aria-label="Display Injection" aria-pressed="false">🖧</button>
-    </nav>
-    <button type="button" id="utility-toggle" class="utility-toggle" aria-controls="utility-rail" aria-expanded="false" aria-label="Open tools" title="Tools">☰ <span>Tools</span></button>
-    <div class="utility-scrim" id="utility-scrim" aria-hidden="true"></div>
-    <aside class="utility-rail" id="utility-rail" aria-label="Utility tools">
-      <div class="utility-rail-heading"><strong>Tools</strong><span>Scroll for more actions</span></div>
+    <nav class="action-rail">
       <button
         type="button"
         class="rail-btn drawer-toggle"
@@ -33,6 +22,14 @@
         data-label="Controller Panel"
       >
         📱
+      </button>
+      <button
+        type="button"
+        class="rail-btn drawer-toggle"
+        id="margins-drawer-toggle"
+        data-label="Display Margins"
+      >
+        📐
       </button>
       <button
         type="button"
@@ -62,9 +59,10 @@
       >
         🎫
       </button>
+      <div style="flex: 1"></div>
       <button
         type="button"
-        class="rail-btn" data-config-action="true"
+        class="rail-btn"
         onclick="saveConfig()"
         data-label="Save Configuration"
       >
@@ -115,7 +113,7 @@
         <input type="checkbox" class="rail-switch" id="advanced-toggle" />
         <span class="rail-advanced-label">Advanced</span>
       </div>
-    </aside>
+    </nav>
 
     <div class="drawer-scrim" id="drawer-scrim"></div>
 
@@ -256,75 +254,21 @@
       </div>
     </aside>
 
-
-
-    <main class="main-content">
-      <header class="dashboard-header">
-        <h1 class="title">
-          <img src="{LOGO_URL}" alt="logo" class="logo-img" />
-          <span style="color: var(--accent)">aa-proxy-rs</span>
-          <span style="color: #4b5563">//</span>
-          <span style="color: #ffffff" id="dashboard-section-label">Configuration</span>
-        </h1>
-        <div class="build-tags">
-          <span class="tag-base tag-build">
-            Build: <span class="val">{BUILD_DATE}</span>
-          </span>
-          <span class="tag-base tag-git">
-            Git: <span class="val">{GIT_INFO}</span>
-          </span>
+    <aside class="controller-drawer" id="margins-drawer" aria-hidden="true">
+      <div class="controller-drawer-header">
+        <div class="controller-drawer-title">
+          <span>📐</span><span>Display Margins</span>
         </div>
-      </header>
-
-      <section id="config-page" class="dashboard-page" aria-label="Configuration">
-      <form id="config-form">
-        <input
-          type="file"
-          id="file-input"
-          accept=".tar.gz"
-          style="display: none"
-        />
-        <div class="config-grid">{CONFIG_VALUES}</div>
-      </form>
-      </section>
-
-      <section id="sdr-info-page" class="dashboard-page tools-page" aria-label="SDR Info" hidden>
-        <div class="tool-heading sdr-info-heading">
-          <div>
-            <h2>📡 SDR Info</h2>
-            <p>Read-only Android Auto service discovery data. The last captured response remains available after a restart.</p>
-          </div>
-          <button type="button" id="sdr-info-refresh">↻ Refresh SDR</button>
-        </div>
-        <p class="sdr-info-status" id="sdr-info-status" role="status" aria-live="polite">Open SDR Info to load the latest capture.</p>
-        <div class="sdr-info-actions" id="sdr-info-actions" hidden>
-          <button type="button" class="secondary" id="sdr-info-copy">Copy JSON</button>
-          <button type="button" class="secondary" id="sdr-info-download">Save JSON</button>
-        </div>
-        <div class="sdr-info-sections" id="sdr-info-sections"></div>
-        <details id="sdr-info-raw-panel" hidden>
-          <summary>Raw ServiceDiscoveryResponse (JSON)</summary>
-          <pre class="sdr-info-raw" id="sdr-info-raw"></pre>
-        </details>
-      </section>
-
-      <section id="sdr-ui-page" class="dashboard-page tools-page" aria-label="SDR UI Editor" hidden>
-        <div class="tool-heading sdr-page-heading">
-          <div>
-            <h2>📐 SDR UI Editor</h2>
-            <p>Edit the vehicle-specific Android Auto display geometry. Select a display, preview its margins and safe areas, then save the vehicle profile.</p>
-          </div>
-          <button type="button" id="sdr-refresh-current" class="sdr-refresh-current">↻ Refresh current</button>
-        </div>
-        <div class="tool-panel sdr-status-panel" id="sdr-status-panel" aria-live="polite">
-          <div class="tool-panel-heading"><strong>Current connection · Profile status</strong><small id="sdr-status-captured">Checking SDR status…</small></div>
-          <div class="sdr-identity" id="sdr-identity"></div>
-          <div class="sdr-status-chips" id="sdr-status-chips" aria-label="SDR profile state"></div>
-          <div class="tool-footnote" id="sdr-profile-path"></div>
-          <p class="tool-footnote">Global and File are read-only status indicators (their settings live under Config). Vehicle and Phone overrides can be edited below. A new AA connection is needed to apply handshake geometry.</p>
-        </div>
-        <div class="tool-panel sdr-editor-panel">
-
+        <button
+          type="button"
+          class="controller-drawer-close"
+          id="margins-drawer-close"
+          aria-label="Close display margins panel"
+        >
+          ×
+        </button>
+      </div>
+      <div class="controller-drawer-body">
         <p class="margins-status" id="margins-status">
           Loading current display…
         </p>
@@ -359,7 +303,6 @@
         </div>
         <p class="margins-type-hint" id="margins-type-hint" hidden></p>
 
-        <div class="sdr-editor-grid"><div class="sdr-preview-column">
         <div class="margins-preview-wrap" id="margins-preview-wrap" hidden>
           <div class="margins-preview" id="margins-preview">
             <img
@@ -402,7 +345,6 @@
           </button>
         </div>
 
-        </div><div class="sdr-controls-column">
         <div class="margins-sliders" id="margins-sliders" hidden>
           <div class="margins-slider-row">
             <label for="margin-top">Top</label>
@@ -457,7 +399,6 @@
           </button>
         </div>
 
-        </div></div>
         <p class="margins-hint" id="margins-hint" hidden>
           Saves margins, content insets, and stable content insets for this
           display. Android Auto only reads these from the initial connection
@@ -466,292 +407,36 @@
           attempted in the background; on every phone tested so far it had no
           visible effect, so treat it as a no-op, not a shortcut.)
         </p>
+      </div>
+    </aside>
 
+    <main class="main-content">
+      <header class="dashboard-header">
+        <h1 class="title">
+          <img src="{LOGO_URL}" alt="logo" class="logo-img" />
+          <span style="color: var(--accent)">aa-proxy-rs</span>
+          <span style="color: #4b5563">//</span>
+          <span style="color: #ffffff">Dashboard</span>
+        </h1>
+        <div class="build-tags">
+          <span class="tag-base tag-build">
+            Build: <span class="val">{BUILD_DATE}</span>
+          </span>
+          <span class="tag-base tag-git">
+            Git: <span class="val">{GIT_INFO}</span>
+          </span>
         </div>
-        <div class="tool-panel sdr-profiles-panel">
-          <div class="tool-panel-heading">
-            <div><strong>Stored vehicle profiles</strong><p class="tool-footnote">Saved profiles remain available even when no Android Auto phone is connected.</p></div>
-            <button type="button" id="sdr-refresh-profiles" class="sdr-refresh-profiles">↻ Refresh profiles</button>
-          </div>
-          <div id="sdr-profiles-list" class="sdr-profiles-list" role="status" aria-live="polite">Loading saved profiles…</div>
-        </div>
-        <div id="sdr-profile-detail" class="tool-panel sdr-profile-detail" hidden aria-label="Vehicle and phone profile editor"></div>
-        <dialog id="sdr-video-edit-dialog" class="sdr-video-dialog" aria-label="Video geometry editor"></dialog>
-      </section>
-      <section id="display-injection-page" class="dashboard-page tools-page di-page" aria-label="Display Injection" hidden>
-        <div class="tool-heading di-top-heading">
-          <div>
-            <h2>🖥️ Display Injection</h2>
-            <p>Configure injected Cluster and Auxiliary displays for Android Auto.</p>
-          </div>
-          <button type="button" id="di-refresh" class="secondary">↻ Refresh</button>
-        </div>
-        <p id="di-status" class="di-notice" role="status" aria-live="polite"></p>
-        <div class="tool-panel di-global-panel">
-          <div class="di-global-copy">
-            <strong>Display Injection</strong>
-            <small>Display IDs are assigned automatically from SDR. Changes apply after restart/reconnect.</small>
-          </div>
-          <label class="di-switch" aria-label="Enable Display Injection">
-            <input id="di-master-enable" type="checkbox" />
-            <span aria-hidden="true"></span>
-          </label>
-        </div>
-        <p class="di-rules">Rules: max 1 Cluster, 0+ Auxiliary displays, MAIN injection disabled. AUX always requires input source.</p>
-        <div class="tool-panel di-section-panel">
-          <div class="tool-panel-heading"><strong>Cluster Display</strong></div>
-          <div id="di-cluster" class="di-cards"></div>
-        </div>
-        <div class="tool-panel di-section-panel">
-          <div class="tool-panel-heading di-aux-heading">
-            <strong>Auxiliary displays</strong>
-            <button type="button" id="di-add-aux">+ Add AUX</button>
-          </div>
-          <div id="di-aux-list" class="di-cards"></div>
-        </div>
-        <p class="tool-footnote" id="di-config-path"></p>
-        <p class="tool-footnote">Profiles are saved through the existing Display Injection API. Restart or reconnect Android Auto to apply configuration changes.</p>
+      </header>
 
-        <div id="di-editor-overlay" class="di-modal-overlay" role="presentation" hidden>
-          <div class="di-editor" role="dialog" aria-modal="true" aria-labelledby="di-editor-heading" tabindex="-1">
-            <div class="di-editor-header">
-              <h3 id="di-editor-heading">Edit display</h3>
-              <button type="button" id="di-editor-x" class="secondary" aria-label="Close editor">✕</button>
-            </div>
-            <form id="di-editor-form" autocomplete="off" novalidate>
-              <label class="di-toggle-row">Enabled
-                <span class="di-switch"><input name="enabled" type="checkbox" /><span aria-hidden="true"></span></span>
-              </label>
-              <label>Name <input type="text" name="name" maxlength="180" /></label>
-              <fieldset class="di-choice-group" data-choice="codec_resolution"><legend>Resolution</legend><div class="di-choice-row">
-                <button type="button" data-choice-value="VIDEO_800x480">800x480</button>
-                <button type="button" data-choice-value="VIDEO_1280x720">1280x720</button>
-                <button type="button" data-choice-value="VIDEO_1920x1080">1920x1080</button>
-              </div></fieldset>
-              <fieldset class="di-choice-group" data-choice="frame_rate"><legend>Frame rate</legend><div class="di-choice-row">
-                <button type="button" data-choice-value="VIDEO_FPS_30">FPS 30</button>
-                <button type="button" data-choice-value="VIDEO_FPS_60">FPS 60</button>
-              </div></fieldset>
-              <fieldset class="di-choice-group" data-choice="initial_content_keycode" id="di-initial-content-group"><legend>Initial content keycode</legend><div class="di-choice-row">
-                <button type="button" data-choice-value="KEYCODE_NAVIGATION">Navigation</button>
-                <button type="button" data-choice-value="KEYCODE_TURN_CARD">Turn card</button>
-              </div></fieldset>
-              <div class="di-number-grid di-cols-2">
-                <label>Width margin <input name="width_margin" type="text" inputmode="numeric" /></label>
-                <label>Height margin <input name="height_margin" type="text" inputmode="numeric" /></label>
-              </div>
-              <fieldset class="di-insets"><legend>Content insets</legend><div class="di-number-grid di-cols-2">
-                <label>Left <input name="content_insets.left" type="text" inputmode="numeric" /></label>
-                <label>Right <input name="content_insets.right" type="text" inputmode="numeric" /></label>
-                <label>Top <input name="content_insets.top" type="text" inputmode="numeric" /></label>
-                <label>Bottom <input name="content_insets.bottom" type="text" inputmode="numeric" /></label>
-              </div></fieldset>
-              <label class="di-keep"><input type="checkbox" name="stable_same" /> Keep Stable Content Insets same as Content Insets</label>
-              <fieldset class="di-insets" id="di-stable-insets"><legend>Stable content insets</legend><div class="di-number-grid di-cols-2">
-                <label>Left <input name="stable_content_insets.left" type="text" inputmode="numeric" /></label>
-                <label>Right <input name="stable_content_insets.right" type="text" inputmode="numeric" /></label>
-                <label>Top <input name="stable_content_insets.top" type="text" inputmode="numeric" /></label>
-                <label>Bottom <input name="stable_content_insets.bottom" type="text" inputmode="numeric" /></label>
-              </div></fieldset>
-              <div class="di-number-grid di-cols-2">
-                <label>Density <input name="density" type="text" inputmode="numeric" /></label>
-                <label>Viewing distance <input name="viewing_distance" type="text" inputmode="numeric" /></label>
-              </div>
-              <label class="di-toggle-row">Touch
-                <span class="di-switch"><input name="input_touchscreen" type="checkbox" /><span aria-hidden="true"></span></span>
-              </label>
-              <div class="di-number-grid di-cols-2">
-                <label>Touch width <input name="touch_width" type="text" inputmode="numeric" /></label>
-                <label>Touch height <input name="touch_height" type="text" inputmode="numeric" /></label>
-              </div>
-              <label class="di-toggle-row"> <span>Input source <small id="di-input-source-hint"></small></span>
-                <span class="di-switch"><input name="input_source" type="checkbox" /><span aria-hidden="true"></span></span>
-              </label>
-              <p class="di-editor-error" id="di-editor-error" role="alert" hidden></p>
-              <div class="di-editor-footer">
-                <button type="button" class="secondary" id="di-editor-cancel">Cancel</button>
-                <button type="submit" id="di-editor-save">Save</button>
-              </div>
-            </form>
-          </div>
-        </div>
-        <div id="di-confirm-overlay" class="di-modal-overlay di-confirm-overlay" hidden>
-          <div class="di-confirm" role="alertdialog" aria-modal="true" aria-labelledby="di-confirm-heading" aria-describedby="di-confirm-description">
-            <h3 id="di-confirm-heading">Remove display?</h3>
-            <p id="di-confirm-description">This removes the injected display config. Restart/reconnect is required.</p>
-            <div class="di-editor-footer"><button type="button" class="secondary" id="di-confirm-cancel">Cancel</button><button type="button" id="di-confirm-remove">Remove</button></div>
-          </div>
-        </div>
-        <div id="di-media-overlay" class="di-modal-overlay" hidden>
-          <div class="di-confirm" role="dialog" aria-modal="true" aria-labelledby="di-media-title">
-            <h3 id="di-media-title">Media tap</h3>
-            <div id="di-media-details"></div>
-            <p class="tool-footnote">The Companion's live View player uses a native Android reverse-socket bridge. The existing web API exposes the tap metadata, but not a browser-playable stream. No media stream is opened from this dialog.</p>
-            <div class="di-editor-footer"><button type="button" class="secondary" id="di-media-close">Close</button></div>
-          </div>
-        </div>
-      </section>
-
-      <section id="overlay-page" class="dashboard-page tools-page" aria-label="Overlay Editor" hidden>
-        <div class="tool-heading"><div><h2>🖥️ Overlay Editor</h2><p>Design a text overlay for Android Auto video. Preview is local and approximate.</p></div><span class="tool-chip">16:9 preview</span></div>
-        <div id="overlay-status" class="tool-status" role="status" aria-live="polite"></div>
-        <div class="overlay-layout">
-          <div class="tool-panel overlay-preview-column">
-            <div class="tool-panel-heading"><strong>Live preview</strong><span>Sample Android Auto screen</span></div>
-            <div class="aa-preview-frame" id="overlay-preview-frame">
-              <canvas class="aa-preview-canvas" id="overlay-preview-canvas" width="1280" height="720" role="img" aria-label="Illustrated Android Auto dashboard preview"></canvas>
-              <div class="aa-preview-guide" id="overlay-preview-guide" hidden aria-hidden="true"></div>
-              <div id="overlay-preview-box" class="aa-overlay-box" aria-label="Overlay preview"></div>
-            </div>
-            <div class="overlay-preview-tools" role="group" aria-label="Preview display options">
-              <label><input type="checkbox" id="overlay-preview-guides"> Show guides</label>
-              <label><input type="checkbox" id="overlay-preview-bounds"> Show text bounds</label>
-            </div>
-            <p class="tool-footnote">Canvas-drawn Android Auto sample, not live video. Overlay text, position and colors update as you edit. Guides and text bounds are optional. TTF rendering may differ on the proxy.</p>
-            <div class="tool-panel-heading"><strong>Quick layouts</strong></div>
-            <div class="tool-actions tool-layout-presets">
-              <button type="button" data-overlay-preset="telemetry">Telemetry</button>
-              <button type="button" data-overlay-preset="temperature">Temperature</button>
-              <button type="button" data-overlay-preset="dtc">DTC alert</button>
-            </div>
-          </div>
-          <div class="tool-panel overlay-editor-controls">
-            <div class="overlay-display-row">
-              <label for="overlay-display">Display<select id="overlay-display"><option value="main">Main display</option></select></label>
-              <button type="button" id="overlay-remove" class="secondary" hidden>Remove overlay file</button>
-            </div>
-            <p id="overlay-display-hint" class="tool-footnote" hidden></p>
-            <div class="tool-switch-row"><label for="overlay-enabled">Enable overlay <small>For all displays. Reconnect Android Auto after changing this switch</small></label><input id="overlay-enabled" type="checkbox"></div>
-            <label for="overlay-text">Text / styled HTML</label>
-            <textarea id="overlay-text" rows="5" maxlength="8192" spellcheck="false" placeholder="RPM: 2500"></textarea>
-            <p class="tool-footnote">Supports &lt;b&gt;, &lt;i&gt;, &lt;u&gt;, &lt;font color&gt;, &lt;span style&gt;, &lt;br&gt; and variables.</p>
-            <div class="tool-panel-heading"><strong>Position</strong><small>Choose anchor</small></div>
-            <div class="overlay-anchor-grid" id="overlay-anchor-grid" aria-label="Overlay position">
-              <button type="button" data-anchor="left,top" aria-label="Top left">↖</button><button type="button" data-anchor="center,top" aria-label="Top center">↑</button><button type="button" data-anchor="right,top" aria-label="Top right">↗</button>
-              <button type="button" data-anchor="left,center" aria-label="Middle left">←</button><button type="button" data-anchor="center,center" aria-label="Center">●</button><button type="button" data-anchor="right,center" aria-label="Middle right">→</button>
-              <button type="button" data-anchor="left,bottom" aria-label="Bottom left">↙</button><button type="button" data-anchor="center,bottom" aria-label="Bottom center">↓</button><button type="button" data-anchor="right,bottom" aria-label="Bottom right">↘</button>
-            </div>
-            <div class="tool-fields-2">
-              <label>X offset (px)<input id="overlay-x" type="number" min="0" max="8192" inputmode="numeric"></label>
-              <label>Y offset (px)<input id="overlay-y" type="number" min="0" max="8192" inputmode="numeric"></label>
-              <label>Font size / scale<input id="overlay-scale" type="number" min="1" max="128" inputmode="numeric"></label>
-              <label>Background opacity %<input id="overlay-opacity" type="number" min="0" max="100" inputmode="numeric"></label>
-              <label>Padding X<input id="overlay-padding-x" type="number" min="0" max="2048" inputmode="numeric"></label>
-              <label>Padding Y<input id="overlay-padding-y" type="number" min="0" max="2048" inputmode="numeric"></label>
-              <label>Border (px)<input id="overlay-border" type="number" min="0" max="40" inputmode="numeric"></label>
-              <label>Line spacing (px)<input id="overlay-linespace" type="number" min="0" max="100" inputmode="numeric"></label>
-              <label>Character spacing (px)<input id="overlay-charspace" type="number" min="0" max="100" inputmode="numeric"></label>
-              <label>Text color<input id="overlay-color-text" type="color"></label>
-              <label>Background color<input id="overlay-color-bg" type="color"></label>
-              <label>Border color<input id="overlay-color-border" type="color"></label>
-            </div>
-            <label for="overlay-font">TTF font path on proxy<input id="overlay-font" type="text" placeholder="/path/to/font.ttf" maxlength="500"></label>
-            <p id="overlay-path" class="tool-footnote"></p>
-            <div class="tool-actions tool-footer-actions"><button type="button" id="overlay-reload" class="secondary">Reload</button><button type="button" id="overlay-save">Save overlay</button></div>
-          </div>
-        </div>
-
-        <section class="tool-panel dynamic-overlay-panel" id="dynamic-overlay-builder" aria-labelledby="dynamic-overlay-heading">
-          <div class="tool-panel-heading dynamic-builder-heading"><strong id="dynamic-overlay-heading">Dynamic Overlay Builder</strong><div class="dynamic-help-actions"><span>REST / WebSocket · No shell script required</span><button type="button" id="dynamic-help-open" class="secondary outline" aria-haspopup="dialog" aria-controls="dynamic-help-dialog">? Help</button></div></div>
-          <p class="tool-footnote">Start with empty fields. <strong>Test values are optional</strong> and never become real sensor defaults. Generate text changes the editor locally; <strong>Save overlay</strong> writes the existing overlay.json file.</p>
-          <div class="dynamic-overlay-actions">
-            <button type="button" id="dynamic-add-field" class="secondary">+ Add field</button>
-            <button type="button" id="dynamic-example-fields" class="secondary outline">Load OBD example</button>
-            <button type="button" id="dynamic-generate">Generate text → preview</button>
-          </div>
-          <div id="dynamic-fields" class="dynamic-fields" aria-live="polite"></div>
-          <p class="tool-footnote">Value badges: <strong>LIVE</strong> = data returned by the last REST status refresh; <strong>SAMPLE</strong> = an explicitly entered preview/test value; <strong>WAITING</strong> = no observed data; <strong>STALE</strong> = the field's TTL elapsed. Existing WS topics cannot be live-inspected here.</p>
-          <div id="dynamic-validation" class="tool-status" role="status" aria-live="polite"></div>
-          <div class="tool-panel-heading"><strong>Data integrations</strong><span>Optional live test · one credential per device</span></div>
-          <p class="tool-footnote">Set <code>OVERLAY_DATA_TOKEN</code> (16+ characters) in the proxy environment to enable the new endpoints. The token entered below stays in this browser tab's memory, is not saved in the overlay JSON, and is not embedded in examples.</p>
-          <div class="tool-fields-2">
-            <label>Data API token (this tab only)<input id="dynamic-token" type="password" autocomplete="off" placeholder="Paste OVERLAY_DATA_TOKEN"></label>
-            <label>Example TTL (ms)<input id="dynamic-ttl" type="number" inputmode="numeric" min="250" max="60000" value="3000"></label>
-          </div>
-          <div class="dynamic-overlay-actions">
-            <button type="button" id="dynamic-test" class="secondary">Send example REST update</button>
-            <button type="button" id="dynamic-refresh" class="secondary outline">Refresh received values</button>
-          </div>
-          <div id="dynamic-data-status" class="tool-status" role="status" aria-live="polite"></div>
-          <div class="tool-panel-heading"><strong>Generated integration examples</strong><small>Copy into your OBD integration / ESP32 / app</small></div>
-          <div class="dynamic-examples">
-            <div><div class="dynamic-example-heading"><strong>REST (curl)</strong><button type="button" id="dynamic-copy-rest" class="secondary outline">Copy</button></div><pre id="dynamic-rest-example" tabindex="0"></pre></div>
-            <div><div class="dynamic-example-heading"><strong>WebSocket (JavaScript)</strong><button type="button" id="dynamic-copy-ws" class="secondary outline">Copy</button></div><pre id="dynamic-ws-example" tabindex="0"></pre></div>
-          </div>
-          <p class="tool-footnote">Fields use <code>{{ws.overlay.source.key}}</code>. Existing <code>{{ws.obd.rpm}}</code>, <code>/raw-topic-data</code>, and shell-driven <code>overlay.json</code> remain unchanged. Dynamic sources accept <strong>partial updates with independent field TTLs</strong>.</p>
-          <dialog id="dynamic-help-dialog" class="dynamic-help-dialog" aria-labelledby="dynamic-help-title">
-            <article>
-              <header class="dynamic-help-header"><div><h3 id="dynamic-help-title">Dynamic Overlay Builder — Help</h3><small>REST, WebSocket and legacy topic integration</small></div><button type="button" id="dynamic-help-close" class="secondary outline">Close</button></header>
-              <div class="dynamic-help-content">
-                <details open><summary>Getting started</summary>
-                  <ol><li>Select <strong>Add field</strong>. Fields are blank by default.</li><li>Choose a data type, label, source ID, field key, unit and fallback.</li><li>Select <strong>Generate text → preview</strong> to update the local overlay text editor.</li><li>Select <strong>Save overlay</strong> to write the existing <code>overlay.json</code> configuration.</li><li>Send data from your OBD reader or other client; use <strong>Refresh received values</strong> to inspect it.</li></ol>
-                  <p><strong>Load OBD example</strong> explicitly inserts test-only values. Nothing is uploaded or saved until you choose a corresponding action.</p>
-                </details>
-                <details><summary>Which field type should I choose?</summary>
-                  <p><strong>Dynamic REST / WS:</strong> New authenticated telemetry: <code>{{ws.overlay.obd.rpm}}</code>. Send data through <code>POST /overlay/data</code> or <code>WS /ws/overlay</code>.</p>
-                  <p><strong>Existing WS topic:</strong> Preserve the old event bus, e.g. <code>{{ws.obd.rpm}}</code>. No new data token or migration is required.</p>
-                  <p><strong>Static text:</strong> A label and fixed text, with no data connection.</p>
-                </details>
-                <details><summary>Sample values vs live values</summary>
-                  <p><strong>Sample / test value</strong> is optional. Leave it empty when designing a real integration; it is not written as a live default. It appears in the preview only after you enter it, or when you explicitly load the OBD example.</p>
-                  <p><strong>LIVE</strong> means a recent value was returned by <code>GET /overlay/data</code>. <strong>STALE</strong> means its TTL expired; the configured fallback is shown. The browser reports what it last refreshed, not a continuously connected telemetry feed. Legacy topics are not inspected by this REST endpoint.</p>
-                  <p>Generated integration examples use JSON <code>null</code> placeholders for fields without test values. Replace those with real sensor data; <strong>Send example REST update</strong> refuses to send empty test fields.</p>
-                </details>
-                <details><summary>Partial updates and field-specific TTL</summary>
-                  <p>Previously a second update for the same source replaced its entire <code>values</code> object. Sending just <code>coolant_temp_c</code> could remove an earlier <code>rpm</code> value.</p>
-                  <p>Now the new API <strong>merges fields</strong>. For example, send <code>{"source":"obd","values":{"rpm":2500},"ttl_ms":3000}</code>, then send <code>{"source":"obd","values":{"coolant_temp_c":86},"ttl_ms":5000}</code>. Both fields are available independently. Sending coolant again does not refresh RPM's clock.</p>
-                  <p>After 3 seconds without a new RPM update, RPM falls back while coolant can remain valid for up to 5 seconds from its own last update. Sending JSON <code>null</code> for a field explicitly makes the overlay use its fallback.</p>
-                </details>
-                <details><summary>REST / WebSocket and security</summary>
-                  <p>Set the <code>OVERLAY_DATA_TOKEN</code> environment variable on the running proxy (minimum 16 characters) to enable the new API. Use <code>Authorization: Bearer TOKEN</code> for REST; WebSocket clients authenticate with an initial <code>{"type":"auth","token":"TOKEN"}</code> message.</p>
-                  <p>REST: <code>POST /overlay/data</code> writes values, and <code>GET /overlay/data</code> reads the current status. WebSocket: connect to <code>/ws/overlay</code> and send <code>{"type":"update","source":"obd","values":{"rpm":2500},"ttl_ms":3000}</code>.</p>
-                  <p>The integration examples under the Builder can be copied and adapted. Do not expose this plain-HTTP management service or token on untrusted networks.</p>
-                </details>
-                <details><summary>Legacy scripts, persistence and limits</summary>
-                  <p>Old scripts writing <code>/dev/shm/overlay.json</code>, existing <code>{{ws.*}}</code> placeholders, and <code>/raw-topic-data</code> are unchanged. The Builder writes the JSON only when you select <strong>Save overlay</strong>; REST/WS updates live only in RAM.</p>
-                  <p>Do not let a shell script and the Builder write the same overlay file concurrently: whichever writes last controls the layout. The default <code>/dev/shm</code> file is lost on reboot; use a persistent configured path for layouts that must survive restarts.</p>
-                  <p>Limits: 32 sources; 32 fields per source; 250–60,000 ms field TTL; 16 KiB per REST/WS message. The overlay renderer still handles the visual rendering.</p>
-                </details>
-              </div>
-            </article>
-          </dialog>
-        </section>
-      </section>
-      <section id="wasm-store-page" class="dashboard-page tools-page" aria-label="WASM Store" hidden>
-        <div class="tool-heading"><div><h2>🧩 WASM Store</h2><p>Install hooks from the official catalog or manage local .wasm files.</p></div><span class="tool-chip">aa-proxy/wasm-catalog-registry</span></div>
-        <div class="tool-tabbar" role="tablist" aria-label="WASM Store sections">
-          <button type="button" id="wasm-tab-installed" class="tool-tab is-active" role="tab" aria-selected="true">Installed</button>
-          <button type="button" id="wasm-tab-discover" class="tool-tab" role="tab" aria-selected="false">Discover</button>
-        </div>
-        <div id="wasm-store-status" class="tool-status" role="status" aria-live="polite"></div>
-        <div id="wasm-installed-pane" role="tabpanel">
-          <div class="tool-panel">
-            <div class="tool-panel-heading"><strong>Upload local WASM</strong><span>Existing upload API · 16 MiB maximum</span></div>
-            <form id="wasm-hook-form" class="wasm-upload-form">
-              <div class="wasm-file-group">
-                <input type="file" id="wasm-hook-file" accept=".wasm" required aria-label="Choose WASM file" />
-                <label for="wasm-hook-file" class="wasm-file-choose">Browse WASM</label>
-                <span id="wasm-selected-file" class="wasm-selected-file" aria-live="polite">No file selected</span>
-              </div>
-              <button type="submit" id="wasm-hook-upload">Upload hook</button>
-              <button type="button" id="wasm-hook-refresh" class="secondary">Refresh</button>
-            </form>
-            <p id="wasm-hook-status" role="status" aria-live="polite" class="tool-footnote"></p>
-          </div>
-          <div class="tool-panel"><div class="tool-panel-heading"><strong>Installed modules</strong><span id="wasm-installed-count"></span></div><ul id="wasm-hook-list" class="wasm-module-list"></ul></div>
-        </div>
-        <div id="wasm-discover-pane" role="tabpanel" hidden>
-          <div class="tool-panel">
-            <div class="tool-panel-heading"><strong>Online catalog</strong><button type="button" id="wasm-catalog-refresh" class="secondary">Refresh catalog</button></div>
-            <div class="wasm-search-group">
-              <label for="wasm-catalog-search">Search modules</label>
-              <input id="wasm-catalog-search" type="search" placeholder="Module name, category, author..." autocomplete="off" />
-            </div>
-            <p class="tool-footnote">Module descriptions load from the catalog. Detailed info loads only when requested. SHA-256 is checked before installation.</p>
-            <div id="wasm-catalog-list" class="wasm-module-list"></div>
-          </div>
-        </div>
-      </section>
+      <form id="config-form">
+        <input
+          type="file"
+          id="file-input"
+          accept=".tar.gz"
+          style="display: none"
+        />
+        <div class="config-grid">{CONFIG_VALUES}</div>
+      </form>
     </main>
     <div
       id="snackbar"
@@ -764,6 +449,7 @@
     <script>
       document.addEventListener("DOMContentLoaded", () => {
         const fileInput = document.getElementById("file-input");
+
         // Download buttons
         document.querySelectorAll(".download-btn").forEach((btn) => {
           btn.addEventListener("click", () =>
@@ -951,14 +637,21 @@
 
         setupMobileLongPressLabels();
 
-        // Controller side drawer, toggled via the tools rail. The SDR UI
-        // editor now lives on its own dashboard page, not in a drawer.
+        // Side drawers (Controller Panel, Display Margins): toggled via rail
+        // buttons, closed via X / scrim click / Esc. Share one scrim and are
+        // mutually exclusive -- opening one closes the other.
         const drawerScrim = document.getElementById("drawer-scrim");
         const drawers = [
           {
             aside: document.getElementById("controller-drawer"),
             toggle: document.getElementById("controller-drawer-toggle"),
             close: document.getElementById("controller-drawer-close"),
+          },
+          {
+            aside: document.getElementById("margins-drawer"),
+            toggle: document.getElementById("margins-drawer-toggle"),
+            close: document.getElementById("margins-drawer-close"),
+            onOpen: () => initMarginsPanel(),
           },
         ];
         const setActiveDrawer = (target) => {
@@ -1683,7 +1376,7 @@
           const res = await fetch("/sdr-ui/current");
           if (!res.ok) {
             statusEl.textContent =
-              "No Android Auto session detected. Connect a phone and select Refresh current. Stored profiles are listed below.";
+              "No Android Auto session detected yet. Connect a phone, then reopen this panel.";
             return;
           }
           current = await res.json();
@@ -2086,7 +1779,6 @@
           }
 
           marginsState.profile = body.profile;
-          if (!document.getElementById("sdr-ui-page").hidden) loadStoredSdrProfiles();
           const pushed = body.live_push_channels || 0;
           showSnackbar(
             pushed > 0
@@ -2101,93 +1793,6 @@
           applyBtn.textContent = "✅ Save";
         }
       }
-
-
-      // SDR UI full-page controls. Reuses the existing margins/insets editor
-      // and /sdr-ui/* routes; no backend changes or duplicate DOM IDs.
-      async function loadStoredSdrProfiles() {
-        const list = document.getElementById("sdr-profiles-list");
-        list.textContent = "Loading saved profiles…";
-        try {
-          const response = await fetch("/sdr-ui/profiles", { cache: "no-store" });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const data = await response.json();
-          const vehicles = Array.isArray(data.profiles?.vehicles) ? data.profiles.vehicles : [];
-          window.SdrProfilesWeb?.onListLoaded(data);
-          list.replaceChildren();
-          if (!vehicles.length) {
-            const empty = document.createElement("p");
-            empty.className = "tool-empty";
-            empty.textContent = "No saved vehicle profiles yet. Connect a phone and save an SDR UI layout.";
-            list.append(empty);
-            return;
-          }
-          for (const vehicle of vehicles) {
-            const card = document.createElement("article");
-            card.className = "sdr-profile-card";
-            const info = document.createElement("div");
-            info.className = "sdr-profile-info";
-            const title = document.createElement("strong");
-            title.textContent = vehicle.name || vehicle.id || "Unnamed vehicle";
-            const meta = document.createElement("small");
-            meta.textContent = `${vehicle.enabled ? "Enabled" : "Disabled"} · ${(vehicle.displays || []).length} display(s) · ${vehicle.id || "unknown ID"}`;
-            info.append(title, meta);
-            const details = document.createElement("details");
-            details.className = "sdr-profile-details";
-            const summary = document.createElement("summary");
-            summary.textContent = "View profile";
-            const pre = document.createElement("pre");
-            pre.textContent = JSON.stringify(vehicle, null, 2);
-            details.append(summary, pre);
-            const open = document.createElement("button");
-            open.type = "button";
-            open.className = "sdr-open-profile";
-            open.textContent = "Edit profile";
-            open.addEventListener("click", () => window.SdrProfilesWeb?.open(vehicle.id));
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.className = "sdr-delete-profile";
-            remove.textContent = "Delete";
-            remove.setAttribute("aria-label", `Delete ${vehicle.name || vehicle.id} profile`);
-            remove.addEventListener("click", async () => {
-              if (!vehicle.id) return;
-              if (!window.confirm(`Delete SDR UI profile for ${vehicle.name || vehicle.id}? This cannot be undone.`)) return;
-              remove.disabled = true;
-              try {
-                const result = await fetch(`/sdr-ui/profiles/${encodeURIComponent(vehicle.id)}`, { method: "DELETE" });
-                if (!result.ok) throw new Error(`HTTP ${result.status}`);
-                if (vehicle.id === marginsState.vehicleId) marginsState.loaded = false;
-                await loadStoredSdrProfiles();
-                showSnackbar("SDR UI profile deleted.", "success");
-              } catch (e) {
-                remove.disabled = false;
-                showSnackbar("Failed to delete profile: " + e.message, "error");
-              }
-            });
-            const actions = document.createElement("div");
-            actions.className = "sdr-profile-actions";
-            actions.append(open, remove);
-            card.append(info, actions, details);
-            list.append(card);
-          }
-        } catch (e) {
-          list.textContent = "Could not load SDR UI profiles: " + e.message;
-        }
-      }
-
-      document.addEventListener("dashboard-page", (event) => {
-        if (event.detail && event.detail.page === "sdr-ui") {
-          initMarginsPanel();
-          loadStoredSdrProfiles();
-        }
-      });
-      document.addEventListener("DOMContentLoaded", () => {
-        document.getElementById("sdr-refresh-current").addEventListener("click", () => {
-          marginsState.loaded = false;
-          reloadMarginsPanel();
-        });
-        document.getElementById("sdr-refresh-profiles").addEventListener("click", loadStoredSdrProfiles);
-      });
 
       async function saveConfig() {
         const out = {};
@@ -2209,48 +1814,5 @@
         }
       }
     </script>
-    <script>
-      // Right-hand tools rail: a fixed scrolling rail on desktop, a toggleable panel on mobile.
-      document.addEventListener('DOMContentLoaded', () => {
-        const toggle = document.getElementById('utility-toggle');
-        const panel = document.getElementById('utility-rail');
-        const scrim = document.getElementById('utility-scrim');
-        const mobile = window.matchMedia('(max-width: 900px)');
-        const close = () => {
-          panel.classList.remove('is-open');
-          scrim.classList.remove('is-open');
-          toggle.setAttribute('aria-expanded','false');
-          toggle.setAttribute('aria-label','Open tools');
-          if (mobile.matches) panel.inert = true;
-        };
-        const sync = () => {
-          if (mobile.matches) close();
-          else { panel.inert = false; panel.classList.remove('is-open'); scrim.classList.remove('is-open'); }
-        };
-        toggle.addEventListener('click', () => {
-          if (!mobile.matches) return;
-          if (panel.classList.contains('is-open')) { close(); return; }
-          panel.inert = false;
-          panel.classList.add('is-open');
-          scrim.classList.add('is-open');
-          toggle.setAttribute('aria-expanded','true');
-          toggle.setAttribute('aria-label','Close tools');
-        });
-        scrim.addEventListener('click', close);
-        document.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
-        document.querySelectorAll('.page-tab, #utility-rail .rail-btn').forEach(btn => btn.addEventListener('click', () => { if (mobile.matches) close(); }));
-        if (mobile.addEventListener) mobile.addEventListener('change', sync);
-        else mobile.addListener(sync);
-        for (const btn of panel.querySelectorAll('[data-label]')) btn.title = btn.dataset.label;
-        sync();
-      });
-    </script>
-    <script>{DASHBOARD_PAGES_JS}</script>
-    <script>{OVERLAY_EDITOR_JS}</script>
-    <script>{OVERLAY_DYNAMIC_JS}</script>
-    <script>{WASM_STORE_JS}</script>
-    <script>{SDR_PROFILES_WEB_JS}</script>
-    <script>{SDR_INFO_WEB_JS}</script>
-    <script>{DISPLAY_INJECTION_WEB_JS}</script>
   </body>
 </html>

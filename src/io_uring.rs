@@ -87,11 +87,9 @@ impl<A: Endpoint<A>> IoDeviceTrait for IoDevice<A> {
                 res.map_err(|e| std::io::Error::other(e))
             }
             IoDevice::TcpStreamIo(dev) => {
-                // write_all: a plain write() may be short on TCP (send buffer full during a Wi-Fi
-                // stall), and every caller ignores the returned length, which truncates an AA frame.
                 let frame = buf.to_vec();
-                let (res, _) = dev.write_all(frame).await;
-                res.map(|()| buf.len())
+                let (res, _) = dev.write(frame).submit().await;
+                res.map_err(|e| std::io::Error::other(e))
             }
             IoDevice::UsbReader(_, _) => Err(std::io::Error::new(
                 std::io::ErrorKind::Unsupported,

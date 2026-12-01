@@ -51,6 +51,10 @@ const NAME: &str = "<i><bright-black> proxy: </>";
 // async contexts needs some extra restrictions
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
+// Bounded below the transfer-stall timeout (config.timeout_secs, default 10s) so a
+// missed/late notification can't outlast the stall detector, and above the observed
+// ~2-3s gadget-switch duration so the common case never actually waits this long.
+const USB_ACCESSORY_READY_TIMEOUT: Duration = Duration::from_secs(8);
 pub const BUFFER_LEN: usize = 16 * 1024;
 const TCP_CLIENT_TIMEOUT: Duration = Duration::new(30, 0);
 const COMP_APP_TCP_PORT: u16 = 9999;
@@ -588,7 +592,6 @@ macro_rules! impl_tcp_wait_for_connection {
     // disable Nagle algorithm, so segments are always sent as soon as possible,
     // even if there is only a small amount of data
     stream.set_nodelay(true)?;
-    set_phone_socket_priority(&stream);
 
     Ok((stream, addr, cancel))
 }
@@ -638,7 +641,6 @@ async fn tcp_connect_to_aa_server(addr: &str) -> Result<NativeTcpStream> {
     };
 
     stream.set_nodelay(true)?;
-    set_phone_socket_priority(&stream);
     info!(
         "{} 📳 MD direct TCP: connected to Android Auto Head Unit Server at <u>{}</u>",
         NAME, socket_addr
@@ -726,14 +728,6 @@ pub async fn io_loop(
                 NAME
             );
         } else {
-            if !cfg!(feature = "openssl-backend")
-                && config.tls_backend.trim().eq_ignore_ascii_case("openssl")
-            {
-                warn!(
-                    "{} tls_backend = \"openssl\" needs a build with the <b>openssl-backend</> feature, using rustls",
-                    NAME
-                );
-            }
             info!(
                 "{} 🔐 running in <b><blue>MITM</> mode (TLS backend: <b><blue>{}</>)",
                 NAME,
@@ -896,14 +890,10 @@ pub async fn io_loop(
             // switch completes means no bytes ever reach the real UDC, which
             // trips the stall-detection timeout above every single session.
             // Wait for the "switched" signal first, bounded so a failed/skipped
-            // gadget switch elsewhere can't hang this loop forever (8 s by default, below the
-            // transfer-stall timeout; longer with longer configured USB waits).
-            if timeout(
-                crate::usb_functionfs::accessory_ready_timeout(),
-                usb_accessory_ready.notified(),
-            )
-            .await
-            .is_err()
+            // gadget switch elsewhere can't hang this loop forever.
+            if timeout(USB_ACCESSORY_READY_TIMEOUT, usb_accessory_ready.notified())
+                .await
+                .is_err()
             {
                 warn!(
                     "{} ⏳ Timed out waiting for USB gadget accessory-switch signal; checking anyway",
@@ -1229,27 +1219,4 @@ pub async fn io_loop(
     // terminate ev client handler
     ev_tx.send(EvTaskCommand::Terminate).await?;
     client_handler.await?;
-}
-
-/// 802.1d priority 5 (WMM AC_VI) for the phone socket. brcmfmac uses skb->priority 1..7 as is
-/// (brcmfmac/core.c), so our AA messages and the TCP ACKs that pace the video from the phone win airtime.
-fn set_phone_socket_priority(stream: &impl std::os::fd::AsRawFd) {
-    let prio: libc::c_int = 5;
-    // SAFETY: the fd is valid for the lifetime of `stream`, and the pointer and length describe one c_int
-    let rc = unsafe {
-        libc::setsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PRIORITY,
-            &prio as *const libc::c_int as *const libc::c_void,
-            std::mem::size_of::<libc::c_int>() as libc::socklen_t,
-        )
-    };
-    if rc != 0 {
-        warn!(
-            "{} SO_PRIORITY 5 on the phone socket failed: {}",
-            NAME,
-            std::io::Error::last_os_error()
-        );
-    }
 }

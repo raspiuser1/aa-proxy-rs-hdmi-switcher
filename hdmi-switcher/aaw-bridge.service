@@ -1,0 +1,13 @@
+[Unit]
+Description=Android Auto Wireless AOAP Proxy (aa-proxy-rs)
+After=network.target bluetooth.service hostapd.service
+Wants=bluetooth.service hostapd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/aa-proxy-rs -c /etc/aa-proxy-rs/config.toml
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

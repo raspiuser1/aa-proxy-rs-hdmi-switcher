@@ -8,7 +8,7 @@ use aa_proxy_rs::config::WifiConfig;
 use aa_proxy_rs::config::{Action, AppConfig, TCP_SERVER_PORT};
 use aa_proxy_rs::crash;
 use aa_proxy_rs::device_info;
-use aa_proxy_rs::ev::{spawn_battery_topic_collector, BatteryData};
+use aa_proxy_rs::ev::BatteryData;
 use aa_proxy_rs::led::{LedManager, LedStatus};
 use aa_proxy_rs::mitm::send_byebye;
 use aa_proxy_rs::mitm::OdometerData;
@@ -828,32 +828,6 @@ async fn tokio_main(
         );
     }
 
-    aa_proxy_rs::bt_sco_media_bridge::START_ON_TIMEOUT.store(
-        cfg.bt_sco_media_bridge_start_on_timeout,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    aa_proxy_rs::bluetooth::BT_CONNECT_ATTEMPT_TIMEOUT_SECS.store(
-        cfg.bt_connect_attempt_timeout_secs as u64,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    aa_proxy_rs::bluetooth::BT_CONNECT_MAX_DELAY_SECS.store(
-        cfg.bt_connect_max_delay_secs as u64,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    if cfg.bt_hfp_guard && cfg.bt_sco {
-        warn!(
-            "{} bt_hfp_guard is not used together with bt_sco (calls go through aa-proxy-rs)",
-            NAME
-        );
-    }
-    aa_proxy_rs::hfp_guard::ENABLED.store(
-        cfg.bt_hfp_guard && !cfg.bt_sco,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    aa_proxy_rs::bluetooth::BT_SCO_HSP_RESPONDER.store(
-        cfg.bt_sco && cfg.bt_sco_hsp_responder,
-        std::sync::atomic::Ordering::Relaxed,
-    );
     if cfg.bt_sco && !web_only {
         match bt_sco::spawn(BtScoOptions {
             bridge_aa_media_pcm: cfg.bt_sco_media_bridge,
@@ -1332,15 +1306,6 @@ async fn tokio_main(
             )
             .await
             {
-                if aa_proxy_rs::usb_functionfs::long_accessory_waits() {
-                    // io_loop may wait minutes for usb_accessory_ready: wake it, it finds no
-                    // session, drops the phone connection and sends the one restart for this
-                    // iteration. Wait for that restart here, so it cannot land in (and tear
-                    // down) the NEXT iteration's session.
-                    usb_accessory_ready.notify_one();
-                    let _ =
-                        tokio::time::timeout(Duration::from_secs(20), need_restart.recv()).await;
-                }
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                 continue;
             }
@@ -1629,21 +1594,6 @@ fn main() -> Result<()> {
     let tcp_phone_connection_seq_cloned = tcp_phone_connection_seq.clone();
     #[cfg(feature = "wasm-scripting")]
     let wasm_hooks_dir = config.wasm_hooks_dir.clone();
-    // The USB waits and the write transfer size, before tokio_main and io_loop start: both runtimes
-    // start together, and io_loop can compute its accessory-switch timeout right away (direct TCP
-    // mode waits for the HU first), which must already see the configured waits.
-    aa_proxy_rs::usb_functionfs::ACCESSORY_START_WAIT_SECS.store(
-        config.usb_gadget_accessory_start_wait_secs,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    aa_proxy_rs::usb_functionfs::ENABLE_WAIT_SECS.store(
-        config.usb_gadget_enable_wait_secs,
-        std::sync::atomic::Ordering::Relaxed,
-    );
-    aa_proxy_rs::ffs_io::WRITE_TRANSFER_BYTES.store(
-        config.usb_gadget_write_transfer_bytes,
-        std::sync::atomic::Ordering::Relaxed,
-    );
     let config = Arc::new(RwLock::new(config));
     let config_json = Arc::new(RwLock::new(config_json));
     let config_cloned = config.clone();
@@ -1697,12 +1647,6 @@ fn main() -> Result<()> {
     {
         let _guard = runtime.enter();
         aa_proxy_rs::overlay_vars::spawn_ws_collector(ws_event_tx.subscribe());
-        spawn_battery_topic_collector(
-            ws_event_tx.subscribe(),
-            tx.clone(),
-            sensor_channel.clone(),
-            last_battery_data.clone(),
-        );
     }
 
     // heartbeat updated by scheduler_probe[0], watched by a plain OS thread

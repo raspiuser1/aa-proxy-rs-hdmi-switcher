@@ -40,7 +40,6 @@ The project initially focused on supporting the Raspberry Pi, but has since grow
   - **Event injection** – key event injection via `/inject_event` and rotary controller support via `/inject_rotary`
   - **WASM scripting** – write hooks that modify AA packets on the fly via `wasmtime`
     - Persistent script state and lifecycle hooks
-    - Each hook can write state files in its own private folder, preopened as `.`
     - Configurable resource limits and hooks directory
     - Web UI integration for per-script configuration
     - Scripts can call the local REST API and push events over WebSocket
@@ -74,7 +73,6 @@ This project is currently tested and built for the following boards that support
 - [Radxa Zero 3W](https://radxa.com/products/zeros/zero3w/)
 - [MilkV DuoS](https://milkv.io/duo-s)
 - Orange Pi Zero 2W
-- Carlinkit U2AC "AutoKit" (community mainline Linux firmware, see [details](https://aa-proxy.github.io/docs/supported-hardware#carlinkit-u2ac-autokit))
 
 More details: https://aa-proxy.github.io/docs/supported-hardware
 
@@ -277,34 +275,8 @@ Note: an incomplete or invalid JSON is not an error, but the overlay then falls 
 | `max_display_lines`, `max_line_chars` | `14`, `42` | Truncation limits |
 | `h264_encoder_qp` | `26` | Fixed quantizer (0-51); lower = better quality and higher bitrate |
 | `h264_encoder_gop` | `600` | Keyframe interval in frames (extra IDRs are still produced on demand) |
-| `only_main_display` | `true` | Apply only to the main display; `false` shows this overlay also on the cluster/auxiliary displays that have no [overlay file of their own](#overlay-on-cluster-and-auxiliary-displays) |
+| `only_main_display` | `true` | Apply only to the main display, not to cluster/auxiliary ones |
 | `cap_video_fps_to_30` | `true` | Cap `VIDEO_FPS_60` to 30 in the `ServiceDiscoveryResponse` while the overlay is enabled |
-
-#### Overlay on cluster and auxiliary displays
-By default the overlay is drawn only on the main display. A cluster or auxiliary display, injected with
-Display Injection or the head unit's own, can get **its own overlay** from a separate file next to the main one
-(same directory as `overlay_text_path`), named `overlay_<id>.json`:
-
-| Display | `<id>` | Example file (default directory) |
-|---|---|---|
-| injected with Display Injection | the display's id from Display Injection | `/dev/shm/overlay_cluster-1.json`, `/dev/shm/overlay_auxiliary-1.json` |
-| the head unit's own cluster/auxiliary display | `hu-cluster-<display_id>` / `hu-auxiliary-<display_id>` | `/dev/shm/overlay_hu-cluster-1.json` |
-
-The file has the same format and keys as the main one (its own text, position, colors, font, ...) and is
-re-read live in the same way. `overlay_enabled` applies to all displays. The log shows which file every
-display uses (`overlay: registered video channel ... from <file>`), which also tells the ids of the head unit's
-own displays.
-
-Whether a display gets its own overlay is decided when an Android Auto session starts, because every display
-with an overlay has its video re-encoded: **the file has to exist when the phone connects**, and creating or
-removing it applies on the next connection (its content can change at any time, `"text": ""` hides the
-overlay). A display without its own file behaves as before: no overlay, or the main overlay when
-`only_main_display` is `false` in the main file. Every additional display with an overlay needs its own
-decode/encode pipeline, so check the CPU load, especially with the software codec.
-
-The Overlay Editor page of the web interface has a Display selector to edit (and create or remove) these files.
-The same is available through `GET`/`PUT`/`DELETE /overlay?display=<id>`; `GET /overlay/displays` lists the
-displays.
 
 #### Live data templates
 `"text"` may contain `{{name}}` placeholders that `aa-proxy-rs` replaces with live data on every poll, e.g.
@@ -403,46 +375,6 @@ By default, the application logs to the file:
 This log can be useful for troubleshooting and diagnosing issues.
 
 You can easily download the log file via the [embedded web interface](#embedded-web-interface).
-
-### Head units that ask the driver first (e.g. Ford SYNC 3)
-Some head units, like the Ford SYNC 3, show a prompt such as "Enable Android Auto?" when the USB
-device is connected and start Android Auto only after the driver answers it. With the default settings
-aa-proxy-rs gives up waiting after a few seconds, while the prompt is still on the screen, and the
-connection never comes up. The log then shows the `MTP stage failed` / `did not enable the accessory
-gadget` warnings, and the `🔌 car AOA string` lines show what the car sent so far.
-
-For such a head unit, enable `legacy` mode and raise the USB waits (in `config.toml` or in the web
-interface, advanced options):
-```toml
-legacy = true
-usb_gadget_accessory_start_wait_secs = 90  # time to answer the prompt (default 6)
-usb_gadget_enable_wait_secs = 30           # default 5
-```
-Only use longer waits when your head unit needs them: they also make aa-proxy-rs wait that long before
-it retries when something goes wrong on the USB side.
-
-`usb_gadget_write_transfer_bytes` (default `0` = one 512-byte USB packet per transfer) can be set to e.g.
-`16384` to send the video to the head unit in larger USB transfers, which needs fewer transfers and less
-CPU. Not every USB device controller handles that well, so test it on your board, and go back to `0` if
-the connection becomes unstable.
-
-### Incoming calls: the caller hears nothing (e.g. Ford SYNC 3)
-Some head units lose the microphone on incoming calls when the phone plays its ringtone over the car
-("in-band ringing"): you can answer and hear the caller, but the caller hears nothing, while outgoing
-calls work. This is seen on Ford SYNC 3 set to its own ringtone. The car's "Use Phone Ringtone" setting
-avoids it but is reset at every drive, and recent Android versions no longer have the developer option
-that turned in-band ringing off.
-
-Android turns in-band ringing off while more than one hands-free device is connected. With
-```toml
-bt_hfp_guard = true
-```
-aa-proxy-rs stays connected to the phone during the Android Auto session as a second, silent
-hands-free device. It tells the phone (Android 14+) that it must never take calls, never be the active
-device and never get in-band ringing, so calls stay on the car and the phone stops ringing in-band.
-The log shows `connected as a silent second hands-free unit` when it works; a phone that refuses this
-(older Android) is left alone. The phone lists aa-proxy-rs as a connected device during the session.
-It is not used together with `bt_sco` (which routes the calls through aa-proxy-rs) or `bt_poweroff`.
 
 ## Connecting to Desktop Head Unit (DHU)
 
@@ -585,8 +517,6 @@ If you'd like to build the SD card images yourself, head over to our Buildroot r
 
 There you’ll find all the necessary tools and instructions to generate custom images tailored to your hardware or specific needs.
 
-aa-proxy-rs has two TLS backends for MITM mode. rustls is always built. OpenSSL comes with the `openssl-backend` cargo feature, which is on by default and is only used with `tls_backend = "openssl"` (legacy head units). To build without OpenSSL, leave that feature out, e.g. `cargo build --release --no-default-features --features wasm-scripting`. Such a binary needs no OpenSSL libraries or development files, and `tls_backend = "openssl"` falls back to rustls with a warning in the log. On a static build with vendored OpenSSL this makes the binary about 3 MB smaller.
-
 ## Stand-alone Usage
 
 While the aa-proxy-rs binary is typically used as part of the prebuilt system image, it can also be run manually:
@@ -633,36 +563,6 @@ If you prefer to configure hooks manually, you can run:
 
 However, using `setup-dev.sh` is the recommended approach.
 
-### Previewing the web interface
-You can work on the embedded web interface on your own computer, without
-building an image or running aa-proxy-rs on a device. Run this from the
-repository root:
-
-```sh
-cargo run --example dashboard-preview
-```
-
-and open http://127.0.0.1:8088 in a browser.
-
-The preview is a small web server (`examples/dashboard-preview.rs`) that
-renders the dashboard the same way as aa-proxy-rs does, with these
-differences:
-- The files in `static/` (`index.html`, `styles.css`, the page scripts
-  `*.js`, `config.json`, ...) are read on every request, so after you edit
-  them you only need to refresh the page. Changes to Rust code (for example
-  the config page renderer in `src/web.rs`) need a new `cargo run`.
-- The configuration starts from `../WebUI/web-dev/config.toml` if that file
-  exists, otherwise from the defaults. Saving it only changes the copy in
-  memory.
-- Nothing is done on the host: restart, reboot, key presses, uploads and all
-  other actions only print a `[preview]` line on the console and return
-  `OK`. Pages that show data from a running proxy (Overlay Editor, WASM
-  Store, SDR UI, SDR Info, Display Injection) therefore show no real data
-  and may report errors.
-
-The example uses the aa-proxy-rs library, so the first build needs the same
-build dependencies (e.g. OpenSSL development files) as aa-proxy-rs itself.
-
 ## Similar/other open source AndroidAuto-related projects
 - https://github.com/nisargjhaveri/WirelessAndroidAutoDongle
 - https://github.com/nisargjhaveri/AAWirelessGateway
@@ -672,54 +572,3 @@ build dependencies (e.g. OpenSSL development files) as aa-proxy-rs itself.
 - https://github.com/f1xpl/openauto
 - https://github.com/gamelaster/opengal_proxy
 - https://github.com/tomasz-grobelny/AACS
-
-## Upload WASM hooks
-
-With `wasm-scripting` enabled, the dashboard lists hooks in the active
-`wasm_hooks_dir`. Use **Upload hook** to add or replace a hook, **Delete** to
-remove it, and **Refresh** to read its load state. Changing the configured
-directory requires a restart; uploads use the directory the engine watches.
-
-The same actions are available through HTTP:
-
-```sh
-curl -X PUT --data-binary @exlap_hook.wasm http://localhost:8080/wasm-hooks/exlap_hook.wasm
-curl http://localhost:8080/wasm-hooks
-curl -X DELETE http://localhost:8080/wasm-hooks/exlap_hook.wasm
-```
-
-`PUT /wasm-hooks/{name}` accepts raw WebAssembly bytes, up to 16 MiB, with a
-WebAssembly header. Use a plain `.wasm` file name with ASCII letters, digits, dots,
-hyphens or underscores, starting with a letter or digit. Path parts are
-refused. The server writes a temporary file and renames it after the upload
-is complete. The watcher then loads it. Upload success does not prove load
-success: `GET /wasm-hooks` reports `name`, `size`, `loaded` and `error` for
-each file. The engine must be running for these routes to accept requests.
-Only upload hooks you trust: they execute with the configured hook limits.
-
-## Battery data from a WebSocket topic
-
-`battery` is a reserved input topic. Its payload is a JSON string containing
-the same `BatteryData` object accepted by `POST /battery`. A hook can call
-`send-ws-event("battery", payload)`. A `/ws` client can send:
-
-```json
-{"type":"script_event","topic":"battery","payload":"{\"battery_level_percentage\":75,\"battery_capacity_wh\":50000}"}
-```
-
-Or publish the same event through HTTP:
-
-```sh
-curl -H 'Content-Type: application/json' -d '{"topic":"battery","payload":"{\"battery_level_percentage\":75}"}' http://localhost:8080/raw-topic-data
-```
-
-The process consumes each event once, independent of browser subscriptions
-and overlay settings. It uses the same validation and EV model sender as
-`POST /battery`: a level in percent (0 through 100) or a level in Wh is
-required. Invalid JSON or battery values are refused and logged. NaN and
-infinite values are refused on both routes. Because the topic is reserved,
-a `script_event` on `battery` is not passed to the `ws-script-handler` of
-the loaded hooks. A connected
-Android Auto sensor channel is required to send the EV packet. In web-only
-mode, the log confirms receipt and reports that no sensor channel exists;
-this does not prove delivery to a phone.

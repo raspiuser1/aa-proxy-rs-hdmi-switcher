@@ -38,7 +38,6 @@ use anyhow::{anyhow, Context, Result};
 use simplelog::*;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -76,51 +75,6 @@ const AOA_ACCESSORY_PID: u16 = 0x2d00;
 // (`crate::mtp`) is served behind it — see `run_mtp_stage`.
 const MTP_STAGE_VID: u16 = 0x18d1;
 const MTP_STAGE_PID: u16 = 0x4ee1;
-
-/// Default of `usb_gadget_accessory_start_wait_secs`: how long one MTP stage (legacy mode) waits
-/// for the head unit's ACCESSORY_START.
-pub const DEFAULT_ACCESSORY_START_WAIT_SECS: u64 = 6;
-/// Default of `usb_gadget_enable_wait_secs`: how long to wait for the head unit to enable
-/// (configure) the re-enumerated accessory gadget.
-pub const DEFAULT_ENABLE_WAIT_SECS: u64 = 5;
-/// Number of MTP stage attempts (legacy mode) before giving up on ACCESSORY_START.
-const MTP_STAGE_MAX_TRIES: u32 = 2;
-/// How long `io_loop` waits for the accessory gadget with the default waits: below the transfer
-/// stall timeout (`timeout_secs`, default 10 s), above the usual ~2-3 s gadget switch.
-const DEFAULT_ACCESSORY_READY_TIMEOUT_SECS: u64 = 8;
-
-/// `usb_gadget_accessory_start_wait_secs`, set once at startup from the config.
-/// Some head units ask the driver first ("Enable Android Auto?", e.g. Ford SYNC 3) and send
-/// ACCESSORY_START only after the answer, which takes longer than the default.
-pub static ACCESSORY_START_WAIT_SECS: AtomicU64 = AtomicU64::new(DEFAULT_ACCESSORY_START_WAIT_SECS);
-/// `usb_gadget_enable_wait_secs`, set once at startup from the config.
-pub static ENABLE_WAIT_SECS: AtomicU64 = AtomicU64::new(DEFAULT_ENABLE_WAIT_SECS);
-
-fn accessory_start_wait_secs() -> u64 {
-    ACCESSORY_START_WAIT_SECS
-        .load(Ordering::Relaxed)
-        .clamp(DEFAULT_ACCESSORY_START_WAIT_SECS, 600)
-}
-
-fn enable_wait_secs() -> u64 {
-    ENABLE_WAIT_SECS
-        .load(Ordering::Relaxed)
-        .clamp(DEFAULT_ENABLE_WAIT_SECS, 300)
-}
-
-/// How long `io_loop` waits for the switch to the accessory gadget: 8 s with the default waits,
-/// plus however much longer the configured waits can make the switch.
-pub fn accessory_ready_timeout() -> Duration {
-    let extra = (accessory_start_wait_secs() - DEFAULT_ACCESSORY_START_WAIT_SECS)
-        * u64::from(MTP_STAGE_MAX_TRIES)
-        + (enable_wait_secs() - DEFAULT_ENABLE_WAIT_SECS);
-    Duration::from_secs(DEFAULT_ACCESSORY_READY_TIMEOUT_SECS + extra)
-}
-
-/// Whether longer than default gadget waits are configured.
-pub fn long_accessory_waits() -> bool {
-    accessory_ready_timeout() > Duration::from_secs(DEFAULT_ACCESSORY_READY_TIMEOUT_SECS)
-}
 
 /// Read/write halves of the active accessory session, handed off to
 /// `proxy::io_loop` once the AOA handshake has completed (or been given
@@ -398,8 +352,8 @@ impl FfsGadget {
         &mut self,
         require_accessory_start: bool,
     ) -> Option<AccessorySession> {
-        let mtp_wait_timeout = Duration::from_secs(accessory_start_wait_secs());
-        const MAX_TRIES: u32 = MTP_STAGE_MAX_TRIES;
+        const MTP_WAIT_TIMEOUT: Duration = Duration::from_secs(25);
+        const MAX_TRIES: u32 = 2;
         // How long to wait after tearing a failed gadget down before trying
         // again. Deliberately generous (not just "a moment") — too short a
         // gap has been observed to leave old/slow UDC drivers (dwc2 on a
@@ -421,7 +375,7 @@ impl FfsGadget {
         if self.legacy {
             let mut got_start = false;
             for try_n in 1..=MAX_TRIES {
-                match self.run_mtp_stage(&udc, mtp_wait_timeout).await {
+                match self.run_mtp_stage(&udc, MTP_WAIT_TIMEOUT).await {
                     Ok(()) => {
                         got_start = true;
                         break;
@@ -782,14 +736,13 @@ impl FfsGadget {
         // runtime (webserver, Bluetooth, ...). So never "try anyway": if the
         // host does not enable the gadget in time, give up and let the caller
         // tear down and retry.
-        // usb_gadget_enable_wait_secs: a slow head unit may configure the re-enumerated accessory late
-        let enable_wait_timeout = Duration::from_secs(enable_wait_secs());
-        if timeout(enable_wait_timeout, enabled.notified())
+        const ENABLE_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
+        if timeout(ENABLE_WAIT_TIMEOUT, enabled.notified())
             .await
             .is_err()
         {
             return Err(anyhow!(
-                "host did not enable the accessory gadget within {enable_wait_timeout:?}"
+                "host did not enable the accessory gadget within {ENABLE_WAIT_TIMEOUT:?}"
             ));
         }
 
@@ -850,7 +803,7 @@ fn handle_ep0_event(event: Event) -> bool {
             if (request_type & USB_TYPE_MASK) == USB_TYPE_VENDOR {
                 match request {
                     AOA_GET_PROTOCOL => {
-                        info!("{} 🔌 car asked AOA GET_PROTOCOL (answering 2)", NAME);
+                        debug!("{} received AOA GET_PROTOCOL", NAME);
                         let _ = req.send(&[0x02, 0x00]);
                     }
                     _ => {
@@ -870,18 +823,17 @@ fn handle_ep0_event(event: Event) -> bool {
             let ctrl_req = req.ctrl_req();
             let request_type = ctrl_req.request_type;
             let request = ctrl_req.request;
+            let value = ctrl_req.value;
             let length = ctrl_req.length;
 
             if (request_type & USB_TYPE_MASK) == USB_TYPE_VENDOR {
                 match request {
                     AOA_SEND_STRING => {
-                        // The string's index is wIndex (this logged wValue, which is always 0)
-                        let index = ctrl_req.index;
                         if let Ok(data) = req.recv_all() {
-                            info!(
-                                "{} 🔌 car AOA string {index}: {}",
+                            debug!(
+                                "{} received AOA string index {value}: {}",
                                 NAME,
-                                String::from_utf8_lossy(&data).trim_end_matches('\0')
+                                String::from_utf8_lossy(&data)
                             );
                         }
                     }
@@ -905,40 +857,9 @@ fn handle_ep0_event(event: Event) -> bool {
         }
 
         other => {
-            // Bind/Enable/Disable/Suspend/Resume are a handful per session and say what the car did
-            info!("{} 🔌 ep0 event: {other:?}", NAME);
+            debug!("{} ep0 event: {other:?}", NAME);
         }
     }
 
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accessory_ready_timeout_follows_configured_waits() {
-        // Defaults: unchanged 8 s, below the 10 s transfer stall timeout.
-        assert_eq!(accessory_ready_timeout(), Duration::from_secs(8));
-        assert!(!long_accessory_waits());
-
-        // E.g. Ford SYNC 3: 90 s for ACCESSORY_START (two MTP stage tries), 30 s for the enable.
-        ACCESSORY_START_WAIT_SECS.store(90, Ordering::Relaxed);
-        ENABLE_WAIT_SECS.store(30, Ordering::Relaxed);
-        assert_eq!(
-            accessory_ready_timeout(),
-            Duration::from_secs(8 + 84 * 2 + 25)
-        );
-        assert!(long_accessory_waits());
-
-        // Out-of-range values are clamped.
-        ACCESSORY_START_WAIT_SECS.store(1, Ordering::Relaxed);
-        ENABLE_WAIT_SECS.store(100_000, Ordering::Relaxed);
-        assert_eq!(accessory_start_wait_secs(), 6);
-        assert_eq!(enable_wait_secs(), 300);
-
-        ACCESSORY_START_WAIT_SECS.store(DEFAULT_ACCESSORY_START_WAIT_SECS, Ordering::Relaxed);
-        ENABLE_WAIT_SECS.store(DEFAULT_ENABLE_WAIT_SECS, Ordering::Relaxed);
-    }
 }
