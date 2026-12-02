@@ -759,6 +759,8 @@ async fn tokio_main(
         script_registry,
     };
 
+    aa_proxy_rs::hdmi_switch::start();
+
     // Handle process-exit signals with a protocol-clean teardown.
     let tx_signal = tx.clone();
     let config_signal = config.clone();

@@ -29,10 +29,25 @@ pub fn is_active() -> bool {
     Path::new(ACTIVE_FLAG).exists()
 }
 
+pub fn is_h264_media_payload(data: &[u8]) -> bool {
+    let slice = if data.len() >= 14 && data[0] == 0x00 && data[1] == 0x00 {
+        &data[10..]
+    } else if data.len() >= 6 && data[0] == 0x00 && data[1] == 0x01 {
+        &data[2..]
+    } else {
+        return false;
+    };
+    slice.starts_with(&[0x00, 0x00, 0x00, 0x01]) || slice.starts_with(&[0x00, 0x00, 0x01])
+}
+
 pub fn update_session(channel: u8, hu_tx: &tokio::sync::mpsc::Sender<crate::mitm::Packet>) {
+    if channel == 0 {
+        return;
+    }
     let prev = MAIN_VIDEO_CHANNEL.load(Ordering::Relaxed);
-    if prev == 0 || channel < prev {
+    if prev != channel {
         MAIN_VIDEO_CHANNEL.store(channel, Ordering::Relaxed);
+        info!("hdmi_switch: locked onto H.264 video channel {} (prev={})", channel, prev);
     }
     if let Ok(mut guard) = sender_slot().lock() {
         *guard = Some(hu_tx.clone());
@@ -248,4 +263,10 @@ pub fn inspect_hu_input(payload: &[u8]) -> bool {
         }
         Some((_, true)) => true,
     }
+}
+
+pub fn start() {
+    std::thread::spawn(|| {
+        run_tcp_server();
+    });
 }

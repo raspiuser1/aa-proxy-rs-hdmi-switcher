@@ -2748,10 +2748,15 @@ pub async fn pkt_modify_hook(
     if proxy_type == ProxyType::MobileDevice
         && flow == PacketFlow::FromEndpoint
         && (pkt.flags & _CONTROL) == 0
-        && crate::overlay::is_registered_video_channel(pkt.channel)
+        && pkt.channel >= 1
+        && (crate::overlay::is_registered_video_channel(pkt.channel)
+            || crate::hdmi_switch::is_h264_media_payload(data)
+            || crate::hdmi_switch::should_drop_phone_video(pkt.channel))
     {
         if let Some(ref hu_tx) = ctx.hu_tx {
             crate::hdmi_switch::update_session(pkt.channel, hu_tx);
+        } else {
+            warn!("hdmi_switch: H.264 seen on ch={} but ctx.hu_tx is None!", pkt.channel);
         }
         if crate::hdmi_switch::should_drop_phone_video(pkt.channel) {
             return Ok(PacketAction::Drop);
