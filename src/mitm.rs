@@ -2221,7 +2221,51 @@ pub async fn pkt_modify_hook(
 
     // message_id is the first 2 bytes of payload
     let message_id: i32 = u16::from_be_bytes(pkt.payload[0..=1].try_into()?).into();
+    if pkt.channel == 0 && (pkt.flags & FRAME_TYPE_MASK) == FRAME_TYPE_MASK {
+        if proxy_type == ProxyType::MobileDevice
+            && flow == PacketFlow::FromEndpoint
+            && message_id == ControlMessageType::MESSAGE_AUDIO_FOCUS_REQUEST as i32
+        {
+            crate::hdmi_switch::on_md_audio_focus_request(&pkt.payload[2..]);
+        } else if proxy_type == ProxyType::HeadUnit
+            && flow == PacketFlow::FromEndpoint
+            && message_id == ControlMessageType::MESSAGE_AUDIO_FOCUS_NOTIFICATION as i32
+        {
+            if crate::hdmi_switch::on_hu_audio_focus_notification(&pkt.payload[2..]) {
+                return Ok(PacketAction::Drop);
+            }
+        }
+    }
+    if proxy_type == ProxyType::MobileDevice
+        && flow == PacketFlow::FromEndpoint
+        && (pkt.flags & _CONTROL) == 0
+        && crate::hdmi_switch::is_audio_channel(pkt.channel)
+    {
+        if let Some(ref hu_tx) = ctx.hu_tx {
+            crate::hdmi_switch::update_audio_session(pkt.channel, hu_tx);
+        }
+        crate::hdmi_switch::handle_phone_audio_packet(
+            pkt.channel,
+            pkt.flags,
+            message_id,
+            &mut pkt.payload,
+        );
+    }
     let data = &pkt.payload[2..]; // start of message data
+
+    if proxy_type == ProxyType::MobileDevice && flow == PacketFlow::FromEndpoint
+        && pkt.channel >= 1
+        && (crate::overlay::is_registered_video_channel(pkt.channel)
+            || crate::hdmi_switch::is_h264_media_payload(data)
+            || crate::hdmi_switch::is_video_channel(pkt.channel))
+    {
+        if let Some(ref hu_tx) = ctx.hu_tx {
+            crate::hdmi_switch::update_session(pkt.channel, hu_tx);
+        }
+        if crate::hdmi_switch::filter_phone_video_packet(pkt.channel, pkt.flags, &pkt.payload) {
+            return Ok(PacketAction::Drop);
+        }
+    }
 
     if let Some(action) =
         maybe_handle_override_induced_media_options(proxy_type, flow, pkt, ctx, message_id, cfg)
@@ -2745,20 +2789,18 @@ pub async fn pkt_modify_hook(
         return Ok(PacketAction::Drop);
     }
 
-    if proxy_type == ProxyType::MobileDevice
-        && flow == PacketFlow::FromEndpoint
-        && (pkt.flags & _CONTROL) == 0
+    if proxy_type == ProxyType::MobileDevice && flow == PacketFlow::FromEndpoint
         && pkt.channel >= 1
         && (crate::overlay::is_registered_video_channel(pkt.channel)
             || crate::hdmi_switch::is_h264_media_payload(data)
-            || crate::hdmi_switch::should_drop_phone_video(pkt.channel))
+            || crate::hdmi_switch::is_video_channel(pkt.channel))
     {
         if let Some(ref hu_tx) = ctx.hu_tx {
             crate::hdmi_switch::update_session(pkt.channel, hu_tx);
         } else {
             warn!("hdmi_switch: H.264 seen on ch={} but ctx.hu_tx is None!", pkt.channel);
         }
-        if crate::hdmi_switch::should_drop_phone_video(pkt.channel) {
+        if crate::hdmi_switch::filter_phone_video_packet(pkt.channel, pkt.flags, &pkt.payload) {
             return Ok(PacketAction::Drop);
         }
     }
@@ -2781,6 +2823,7 @@ pub async fn pkt_modify_hook(
         && crate::overlay::is_registered_video_channel(pkt.channel)
     {
         crate::overlay::observe_codec_config(pkt.channel, &pkt.payload);
+        crate::hdmi_switch::observe_phone_codec_config(pkt.channel, &pkt.payload);
     }
     if proxy_type == ProxyType::MobileDevice
         && (tap_media || map_album_art_h264_active || overlay_active)
@@ -2793,6 +2836,7 @@ pub async fn pkt_modify_hook(
                     && crate::overlay::is_registered_video_channel(pkt.channel)
                 {
                     crate::overlay::observe_codec_config(pkt.channel, &frame_data);
+                    crate::hdmi_switch::observe_phone_codec_config(pkt.channel, &frame_data);
                 }
                 if overlay_active
                     && !tap_media_active
@@ -3732,6 +3776,21 @@ pub async fn pkt_modify_hook(
             // injected vendor/display services.
             update_debug_channel_kinds(ctx, &msg);
             update_map_album_art_media_playback_channel_from_sdr(proxy_type, ctx, &msg);
+            if let Some(ref hu_tx) = ctx.hu_tx {
+                for svc in &msg.services {
+                    if let Some(sink) = svc.media_sink_service.as_ref() {
+                        if sink.available_type() == MediaCodecType::MEDIA_CODEC_VIDEO_H264_BP
+                            && sink.display_type() == DisplayType::DISPLAY_TYPE_MAIN
+                        {
+                            crate::hdmi_switch::update_session(svc.id() as u8, hu_tx);
+                        } else if sink.available_type() == MediaCodecType::MEDIA_CODEC_AUDIO_PCM
+                            && sink.audio_type() == AUDIO_STREAM_MEDIA
+                        {
+                            crate::hdmi_switch::update_audio_session(svc.id() as u8, hu_tx);
+                        }
+                    }
+                }
+            }
             crate::overlay::register_video_channels_from_sdr(
                 &mut msg,
                 cfg.overlay_enabled,
@@ -4311,6 +4370,14 @@ pub async fn proxy<D: IoDeviceTrait>(
     let passthrough = !cfg.mitm || cfg.runtime_mitm_failed;
     let hex_requested = cfg.hexdump_level;
 
+    // hdmi_switch: in HU proxy is `tx` de zender naar de telefoon.
+    // Registreer die globaal zodat VIDEO_FOCUS_PROJECTED naar de phone kan.
+    if proxy_type == ProxyType::HeadUnit {
+        crate::hdmi_switch::set_md_sender(&tx);
+    } else if proxy_type == ProxyType::MobileDevice {
+        crate::hdmi_switch::set_hu_sender(&tx);
+    }
+
     // in full_frames/passthrough mode we only directly pass packets from one endpoint to the other
     if passthrough {
         loop {
@@ -4641,6 +4708,7 @@ pub async fn proxy<D: IoDeviceTrait>(
                     None
                 };
 
+
                 if let Some(action) = bt_maybe_handle_real_hu_passthrough_packet(
                     proxy_type,
                     &mut pkt,
@@ -4688,6 +4756,7 @@ pub async fn proxy<D: IoDeviceTrait>(
                     tx.send(pkt).await?;
                     continue;
                 }
+
 
                 if ctx.injected_media_display.contains_key(&pkt.channel) {
                     let had_fragment_state = ctx.media_fragments.contains_key(&pkt.channel);
@@ -4758,6 +4827,7 @@ pub async fn proxy<D: IoDeviceTrait>(
                 );
                 continue;
             }
+
 
             let action = pkt_modify_hook(
                 proxy_type,

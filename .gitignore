@@ -1,4 +1,4 @@
-.DS_Store
-/target
-/output
 config.toml
+wifi_networks.ini
+*.bak
+*.bak_*

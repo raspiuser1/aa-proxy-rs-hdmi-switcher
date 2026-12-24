@@ -1,0 +1,14 @@
+# /etc/systemd/system/aaw-network.service
+[Unit]
+Description=Configure wlan0 AP IP (192.168.50.1/24) for Android Auto
+Before=hostapd.service dnsmasq.service aaw-bridge.service
+After=network-pre.target sys-subsystem-net-devices-wlan0.device
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/aaw-dongle/start-network.sh
+
+[Install]
+WantedBy=multi-user.target

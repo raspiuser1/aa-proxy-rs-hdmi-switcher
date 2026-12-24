@@ -1,0 +1,15 @@
+# /etc/systemd/system/aaw-wifi-ini.service
+[Unit]
+Description=Laad Wi-Fi voorkeurslijst uit wifi_networks.ini voor wlan1
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/sbin/rfkill unblock wifi
+ExecStartPre=/usr/sbin/ip link set wlan1 up
+ExecStart=/usr/bin/python3 /opt/aaw-dongle/load_wifi_ini.py
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

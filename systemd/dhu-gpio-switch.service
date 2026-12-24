@@ -1,0 +1,14 @@
+# /etc/systemd/system/dhu-gpio-switch.service
+[Unit]
+Description=GPIO 17 Hardware Switch voor DHU Modus
+Before=aaw-bridge.service
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/dhu_gpio_switch.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

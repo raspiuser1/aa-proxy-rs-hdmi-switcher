@@ -1,0 +1,47 @@
+# Wi-Fi voorkeurslijst voor wlan1 (hoogste priority wint)
+# Zet active=no of verwijder een blok om een netwerk te wissen
+
+[Thuis]
+ssid = linksys320
+psk = YOUR_WIFI_PASSWORD
+priority = 100
+static_ip = 192.168.1.219/24
+gateway = 192.168.1.254
+dns = 192.168.1.254 8.8.8.8
+active = yes
+
+[TC]
+ssid = Hulse
+psk = YOUR_WIFI_PASSWORD
+priority = 90
+static_ip = 192.168.1.219/24
+gateway = 192.168.1.254
+dns = 192.168.1.254 8.8.8.8
+active = yes
+
+[TC2]
+ssid = hulse5g
+psk = YOUR_WIFI_PASSWORD
+priority = 89
+static_ip = 192.168.1.219/24
+gateway = 192.168.1.254
+dns = 192.168.1.254 8.8.8.8
+active = yes
+
+[TC3]
+ssid = hulse5G
+psk = YOUR_WIFI_PASSWORD
+priority = 88
+static_ip = 192.168.1.219/24
+gateway = 192.168.1.254
+dns = 192.168.1.254 8.8.8.8
+active = yes
+
+[JFK]
+ssid = SNLR WIFI FBAB
+psk = YOUR_WIFI_PASSWORD
+priority = 87
+static_ip = 192.168.1.219/24
+gateway = 192.168.1.254
+dns = 192.168.1.254 8.8.8.8
+active = yes
