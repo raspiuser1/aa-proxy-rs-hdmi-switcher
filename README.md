@@ -5,6 +5,7 @@ An extension for `aa-proxy-rs` running on a Raspberry Pi that lets you switch li
 ## Wiring & Schematic
 
 ![Schematic](images/527859252_1796119315596571.jpg)
+![Schematic](images/20261224_133953.jpg)
 
 ---
 
