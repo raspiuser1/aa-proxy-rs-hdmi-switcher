@@ -3,10 +3,11 @@
 An extension for `aa-proxy-rs` running on a Raspberry Pi that lets you switch live between Android Auto (e.g., Google Maps and Spotify from your phone) and an HDMI source (such as the Raspberry Pi desktop or an external mini-PC) via a USB HDMI capture dongle. It includes **mixed audio**, **standalone (solo) audio with automatic `AUDIO_FOCUS` negotiation**, **touch-to-pointer control** toggled by GPIO, **networked raw touch streaming over TCP (`:5056`)**, a **dual-Wi-Fi setup**, a **DHU switch** for local PC testing over Wi-Fi, and a **clean restart script** (`restart-aaw.sh`).
 
 🎬 Project Demo
-Watch the project in action on YouTube!
+Watch the project in action on YouTube
 
 ""Android Auto to HDMI via USB-C – Raspberry Pi Project" (https://img.youtube.com/vi/UZjmFpqs8Qw/maxresdefault.jpg)" (https://www.youtube.com/watch?v=UZjmFpqs8Qw)
 
+▶️ "Watch the full video on YouTube" (https://youtu.be/UZjmFpqs8Qw)
 
 See how the Raspberry Pi switches between Android Auto and HDMI, including touchscreen control and live video switching.
 
