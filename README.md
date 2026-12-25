@@ -5,7 +5,8 @@ An extension for `aa-proxy-rs` running on a Raspberry Pi that lets you switch li
 🎬 Project Demo
 Watch the project in action on YouTube!
 
-▶️ "Android Auto to HDMI via USB-C – Raspberry Pi Project | Switch to HDMI with Touch" (https://youtu.be/UZjmFpqs8Qw)
+""Android Auto to HDMI via USB-C – Raspberry Pi Project" (https://img.youtube.com/vi/UZjmFpqs8Qw/maxresdefault.jpg)" (https://www.youtube.com/watch?v=UZjmFpqs8Qw)
+
 
 See how the Raspberry Pi switches between Android Auto and HDMI, including touchscreen control and live video switching.
 
